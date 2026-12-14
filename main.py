@@ -1,4 +1,5 @@
 import io
+import math
 import os
 from datetime import datetime
 from pathlib import Path
@@ -385,6 +386,17 @@ def dist_from_fov(fov_x: float, cam: Dict) -> float:
     return lerp(fov_x, cam["min_fov_x"], cam["max_fov_x"], cam["min_dist"], cam["max_dist"])
 
 
+def dist_from_fov_axis(value: float, fov_min: float, fov_max: float, d_min: float, d_max: float) -> float:
+    return lerp(value, fov_min, fov_max, d_min, d_max)
+
+
+def slider_grid_distance(distance: float, cam: Dict, step: int = 10) -> int:
+    """Najblizja nastavljiva vrednost sidebar drsnika (min + n*step), omejena na obseg kamere."""
+    lo = int(cam["min_dist"]); hi = int(cam["max_dist"])
+    snapped = lo + int(math.floor((float(distance) - lo) / step + 0.5)) * step
+    return int(clamp(snapped, lo, hi))
+
+
 def resolution_metrics(fov_mm: float, pixels: int) -> Tuple[float, float]:
     if pixels <= 0 or fov_mm <= 0:
         return 0.0, 0.0
@@ -726,7 +738,9 @@ def recommend_cameras(cameras: Dict[str, Dict], preferred_distance: float, part_
             continue
 
         orientation_label, range_info, _best_ev_orientation, ocam = best_orientation_result(cam, part_w, part_h, feature_mm, req_px, margin_pct)
+        _preferred_in_range = ocam["min_dist"] <= preferred_distance <= ocam["max_dist"]
         current = evaluate_application(ocam, clamp(preferred_distance, ocam["min_dist"], ocam["max_dist"]), part_w, part_h, feature_mm, req_px, margin_pct)
+        current_verdict = current["verdict"].upper() if _preferred_in_range else "OUT OF RANGE"
 
         if range_info["valid"]:
             best_d = range_info["best"]
@@ -762,7 +776,7 @@ def recommend_cameras(cameras: Dict[str, Dict], preferred_distance: float, part_
                 "Type": cam["type"],
                 "Orientation": orientation_label,
                 "Sensor": "Colour" if cam["color"] else "Monochrome",
-                "Current Verdict": current["verdict"].upper(),
+                "Current Verdict": current_verdict,
                 "Recommended Range": valid_range,
                 "Best Distance (mm)": best_d if best_d is not None else "—",
                 "Min Feature @ 3px": round(best_eval["min_feature_3px"], 3),
@@ -852,7 +866,14 @@ def camera_diagnosis(cam: Dict, part_w: float, part_h: float, feature_mm: float,
                 "Fit and detection do not overlap: the part only fits farther away, "
                 "but there the feature falls below the required pixels."
             )
-        if first_fit is not None:
+        if first_fit is not None and first_fit["px_on_feature"] < 1:
+            suggestions.append(
+                f"Closest distance where the part fits is {first_fit['distance']} mm; "
+                f"the feature there is only {first_fit['px_on_feature']:.2f} px — below even 1 px "
+                f"(maximum {at_min['px_on_feature']:.2f} px at the closest distance). Increase the feature size; "
+                f"no camera can reach 1 px for this feature."
+            )
+        elif first_fit is not None:
             suggestions.append(
                 f"Closest distance where the part fits is {first_fit['distance']} mm; "
                 f"the feature there is {first_fit['px_on_feature']:.2f} px — either accept "
@@ -1561,26 +1582,28 @@ if current_eval["verdict"] != "ok" or not range_info["valid"]:
 
     _rot_label, _rot_rng, _rot_ev, _rot_ocam = best_orientation_result(cam_base, part_w, part_h, feature_mm, req_px, margin_pct)
     _cur_rng, _cur_best_ev = best_effort_eval(cam, part_w, part_h, feature_mm, req_px, margin_pct)
-    if _rot_label.startswith("90") and not rotation90 and (
+    if _rot_label != camera_orientation and (
         _orientation_rank(_rot_rng, _rot_ev) > _orientation_rank(_cur_rng, _cur_best_ev)
         or (_rot_rng["valid"] and _rot_ev["px_on_feature"] > _cur_best_ev["px_on_feature"] + 0.01)
     ):
+        _rot_verb = "Rotate the camera 90° (HxW)" if _rot_label.startswith("90") else "Rotate the camera back to 0° (WxH)"
+        _rot_side_note = "the long FOV side then aligns with the part height" if _rot_label.startswith("90") else "the long FOV side then aligns with the part width"
         if _rot_rng["valid"]:
             st.write(
-                f"- 💡 Rotate the camera 90° (HxW): full-pass range {fmt_mm(_rot_rng['min'], 0)} to {fmt_mm(_rot_rng['max'], 0)} "
-                f"(best {int(_rot_ev['distance'])} mm, feature {_rot_ev['px_on_feature']:.2f} px) — the long FOV side then aligns with the part height."
+                f"- 💡 {_rot_verb}: full-pass range {fmt_mm(_rot_rng['min'], 0)} to {fmt_mm(_rot_rng['max'], 0)} "
+                f"(best {int(_rot_ev['distance'])} mm, feature {_rot_ev['px_on_feature']:.2f} px) — {_rot_side_note}."
             )
         elif _rot_ev["fit_ok"]:
             st.write(
-                f"- 💡 Rotate the camera 90° (HxW): the part fits from {int(_rot_ev['distance'])} mm "
-                f"with {_rot_ev['px_on_feature']:.2f} px on the feature (fit margin {_rot_ev['fit_margin_pct']:.1f}%) — better than the current WxH orientation."
+                f"- 💡 {_rot_verb}: the part fits from {int(_rot_ev['distance'])} mm "
+                f"with {_rot_ev['px_on_feature']:.2f} px on the feature (fit margin {_rot_ev['fit_margin_pct']:.1f}%) — better than the current {camera_orientation} orientation."
             )
         else:
             st.write(
-                f"- 💡 Rotate the camera 90° (HxW) improves the fit margin to {_rot_ev['fit_margin_pct']:.1f}% at {int(_rot_ev['distance'])} mm (still not fitting fully)."
+                f"- 💡 {_rot_verb} improves the fit margin to {_rot_ev['fit_margin_pct']:.1f}% at {int(_rot_ev['distance'])} mm (still not fitting fully)."
             )
         st.button(
-            f"Rotate {camera_name} 90° at {int(_rot_ev['distance'])} mm",
+            f"Rotate {camera_name} to {_rot_label} at {int(_rot_ev['distance'])} mm",
             on_click=_apply_camera_and_distance,
             args=(camera_name, float(_rot_ev["distance"]), _rot_label),
             key="apply_rotate_overview",
@@ -1924,8 +1947,13 @@ with compare_tab:
         res_b = evaluate_application(cam_b, cmp_distance, part_w, part_h, feature_mm, req_px, margin_pct)
     else:
         target_fov_x = st.number_input("Target FOV width (mm)", min_value=1.0, value=part_w * (1 + margin_pct / 100.0), step=1.0)
-        dist_a = clamp(dist_from_fov(target_fov_x, cam_a), cam_a["min_dist"], cam_a["max_dist"])
-        dist_b = clamp(dist_from_fov(target_fov_x, cam_b), cam_b["min_dist"], cam_b["max_dist"])
+        _raw_dist_a = dist_from_fov(target_fov_x, cam_a)
+        _raw_dist_b = dist_from_fov(target_fov_x, cam_b)
+        dist_a = clamp(_raw_dist_a, cam_a["min_dist"], cam_a["max_dist"])
+        dist_b = clamp(_raw_dist_b, cam_b["min_dist"], cam_b["max_dist"])
+        for _cmp_name, _raw_d, _camx, _used_d in ((cam_a_name, _raw_dist_a, cam_a, dist_a), (cam_b_name, _raw_dist_b, cam_b, dist_b)):
+            if not (_camx["min_dist"] <= _raw_d <= _camx["max_dist"]):
+                st.warning(f"Target FOV width {target_fov_x:.0f} mm is not attainable for {_cmp_name} (needs {_raw_d:.0f} mm); showing closest FOV at {_used_d:.0f} mm.")
         res_a = evaluate_application(cam_a, dist_a, part_w, part_h, feature_mm, req_px, margin_pct)
         res_b = evaluate_application(cam_b, dist_b, part_w, part_h, feature_mm, req_px, margin_pct)
 
@@ -2008,6 +2036,7 @@ with selector_tab:
                 continue
             _orient, _rng, _ev_best, _oc = best_orientation_result(_c, part_w, part_h, feature_mm, req_px, margin_pct)
             _ev_cur = evaluate_application(_oc, clamp(preferred_distance, _oc["min_dist"], _oc["max_dist"]), part_w, part_h, feature_mm, req_px, margin_pct)
+            _ev_cur_verdict = _ev_cur["verdict"].upper() if (_oc["min_dist"] <= preferred_distance <= _oc["max_dist"]) else "OUT OF RANGE"
             _rows.append({
                 "Model": _name,
                 "Type": _c["type"],
@@ -2018,7 +2047,8 @@ with selector_tab:
                 "FOV @ best (mm)": fmt_pair_mm(_ev_best["fov_x"], _ev_best["fov_y"]),
                 "Feature px @ best": round(_ev_best["px_on_feature"], 2),
                 "Fit margin @ best (%)": round(_ev_best["fit_margin_pct"], 1),
-                "Verdict @ current distance": _ev_cur["verdict"].upper(),
+                "Verdict @ current distance": _ev_cur_verdict,
+                "_tier": 0 if _rng["valid"] else (1 if _ev_best["fit_ok"] else 2),
                 "_fullpass": bool(_rng["valid"]),
                 "_fov_w": _ev_best["fov_x"],
                 "_fit_ok": bool(_ev_best["fit_ok"]),
@@ -2039,15 +2069,15 @@ with selector_tab:
             _verdict_rank = {"OK": 0, "MARGINAL": 1, "FAIL": 2}
             _sel_df = _sel_df.assign(_vr=_sel_df["Verdict @ best"].map(_verdict_rank).fillna(2))
             if _sort_by.startswith("Most"):
-                _sel_df = _sel_df.sort_values(["_vr", "Feature px @ best"], ascending=[True, False])
+                _sel_df = _sel_df.sort_values(["_tier", "Feature px @ best"], ascending=[True, False])
             elif _sort_by.startswith("Largest"):
-                _sel_df = _sel_df.sort_values(["_vr", "_fov_w"], ascending=[True, False])
+                _sel_df = _sel_df.sort_values(["_tier", "_fov_w"], ascending=[True, False])
             elif _sort_by.startswith("Smallest"):
-                _sel_df = _sel_df[_sel_df["_fit_ok"]].sort_values(["_vr", "_fov_w"], ascending=[True, True])
+                _sel_df = _sel_df[_sel_df["_fit_ok"]].sort_values(["_tier", "_fov_w"], ascending=[True, True])
             elif _sort_by.startswith("Shortest"):
-                _sel_df = _sel_df.sort_values(["_vr", "Best distance (mm)"], ascending=[True, True])
+                _sel_df = _sel_df.sort_values(["_tier", "Best distance (mm)"], ascending=[True, True])
             else:
-                _sel_df = _sel_df.sort_values(["_fullpass", "Feature px @ best"], ascending=[False, False])
+                _sel_df = _sel_df.sort_values(["_tier", "Feature px @ best"], ascending=[True, False])
             _sel_df = _sel_df.reset_index(drop=True)
 
         if _sel_df.empty:
@@ -2082,13 +2112,19 @@ with selector_tab:
             _best_target = None
             for _label, _rot in (("0° (WxH)", False), ("90° rotated (HxW)", True)):
                 _oc = oriented_cam(_c, _rot)
-                _d_try = dist_from_fov(target_fov_w, _oc)
-                _att_try = _oc["min_dist"] <= _d_try <= _oc["max_dist"]
-                _ev_try = evaluate_application(_oc, clamp(_d_try, _oc["min_dist"], _oc["max_dist"]), part_w, part_h, feature_mm, req_px, margin_pct)
+                # Ciljni FOV mora pokriti OBJE osi: potrebna razdalja je vecja od obeh inverzij.
+                _inv_w = dist_from_fov_axis(target_fov_w, _oc["min_fov_x"], _oc["max_fov_x"], _oc["min_dist"], _oc["max_dist"])
+                _inv_h = dist_from_fov_axis(target_fov_h, _oc["min_fov_y"], _oc["max_fov_y"], _oc["min_dist"], _oc["max_dist"])
+                _d_req = max(_inv_w, _inv_h)
+                # Zaokrozi navzgor na nastavljivo vrednost drsnika (korak 10 od min_dist),
+                # da apply ne spremeni verdict-a.
+                _d_grid = int(_oc["min_dist"] + math.ceil(max(0.0, _d_req - _oc["min_dist"]) / 10) * 10)
+                _att_try = _d_grid <= _oc["max_dist"]
+                _ev_try = evaluate_application(_oc, clamp(_d_grid, _oc["min_dist"], _oc["max_dist"]), part_w, part_h, feature_mm, req_px, margin_pct)
                 _err_try = (abs(_ev_try["fov_x"] - target_fov_w) / target_fov_w + abs(_ev_try["fov_y"] - target_fov_h) / target_fov_h) * 50
                 _key_try = (0 if _att_try else 1, _err_try, -_ev_try["px_on_feature"])
                 if _best_target is None or _key_try < _best_target[0]:
-                    _best_target = (_key_try, _label, _d_try, _att_try, _ev_try, _err_try)
+                    _best_target = (_key_try, _label, _d_grid, _att_try, _ev_try, _err_try)
             _, _orient, _d_raw, _attainable, _ev, _err = _best_target
             _rows.append({
                 "Model": _name,
@@ -2109,15 +2145,16 @@ with selector_tab:
         if _sel_df.empty:
             st.warning("No camera can reach this target FOV within its mounting-distance range. Try a smaller or larger FOV.")
         else:
-            _sel_df = _sel_df.sort_values(["_err", "Feature px"], ascending=[True, False]).reset_index(drop=True)
+            _sel_df = _sel_df.sort_values(["_attainable", "_err", "Feature px"], ascending=[False, True, False]).reset_index(drop=True)
             st.dataframe(
                 _sel_df.drop(columns=[c for c in _sel_df.columns if c.startswith("_")]),
                 width="stretch", hide_index=True, height=420,
             )
             _top = _sel_df.iloc[0]
-            _sel_top = (str(_top["Model"]), float(_top["Required distance (mm)"]),
-                        f"reaches the target FOV at {_top['Required distance (mm)']} mm (match error {_top['FOV match error (%)']}%, verdict for this part {_top['Verdict (part/feature)']})",
-                        str(_top["Orientation"]))
+            if bool(_top["_attainable"]):
+                _sel_top = (str(_top["Model"]), float(_top["Required distance (mm)"]),
+                            f"covers the target FOV at {_top['Required distance (mm)']} mm (match error {_top['FOV match error (%)']}%, verdict for this part {_top['Verdict (part/feature)']})",
+                            str(_top["Orientation"]))
 
     else:  # Fixed mounting distance
         fixed_dist = st.number_input(
@@ -2129,13 +2166,14 @@ with selector_tab:
             if not _selector_sensor_ok(_c):
                 continue
             _in_range = _c["min_dist"] <= fixed_dist <= _c["max_dist"]
+            _eval_dist = slider_grid_distance(fixed_dist, _c)
             _best_fixed = None
             for _label, _rot in (("0° (WxH)", False), ("90° rotated (HxW)", True)):
                 _oc = oriented_cam(_c, _rot)
-                _ev_try = evaluate_application(_oc, clamp(fixed_dist, _oc["min_dist"], _oc["max_dist"]), part_w, part_h, feature_mm, req_px, margin_pct)
+                _ev_try = evaluate_application(_oc, _eval_dist, part_w, part_h, feature_mm, req_px, margin_pct)
                 _verdict_try = _ev_try["verdict"].upper() if _in_range else "OUT OF RANGE"
                 _rank_try = {"OK": 0, "MARGINAL": 1, "FAIL": 2}.get(_verdict_try, 3)
-                _key_try = (_rank_try, -_ev_try["px_on_feature"], -_ev_try["fit_margin_pct"])
+                _key_try = (_rank_try, 0 if _ev_try["fit_ok"] else 1, -_ev_try["px_on_feature"], -_ev_try["fit_margin_pct"])
                 if _best_fixed is None or _key_try < _best_fixed[0]:
                     _best_fixed = (_key_try, _label, _ev_try, _verdict_try, _rank_try)
             _, _orient, _ev, _verdict, _rank = _best_fixed
@@ -2144,27 +2182,29 @@ with selector_tab:
                 "Type": _c["type"],
                 "Orientation": _orient,
                 "Distance range": f"{_c['min_dist']} to {_c['max_dist']} mm",
+                "Evaluated distance (mm)": int(_eval_dist),
                 "In range": "Yes" if _in_range else "No",
                 "FOV at distance (mm)": fmt_pair_mm(_ev["fov_x"], _ev["fov_y"]),
                 "Feature px": round(_ev["px_on_feature"], 2),
                 "Fit margin (%)": round(_ev["fit_margin_pct"], 1),
                 "Verdict": _verdict,
                 "_rank": _rank,
+                "_fit_rank": 0 if (_in_range and _ev["fit_ok"]) else 1,
                 "_in_range": bool(_in_range),
             })
         _sel_df = pd.DataFrame(_rows)
         if _sel_df.empty:
             st.warning("No cameras match the sensor filter.")
         else:
-            _sel_df = _sel_df.sort_values(["_rank", "Feature px"], ascending=[True, False]).reset_index(drop=True)
+            _sel_df = _sel_df.sort_values(["_fit_rank", "_rank", "Feature px"], ascending=[True, True, False]).reset_index(drop=True)
             st.dataframe(
                 _sel_df.drop(columns=[c for c in _sel_df.columns if c.startswith("_")]),
                 width="stretch", hide_index=True, height=420,
             )
             _top = _sel_df.iloc[0]
             if bool(_top["_in_range"]):
-                _sel_top = (str(_top["Model"]), float(fixed_dist),
-                            f"verdict {_top['Verdict']} at {int(fixed_dist)} mm ({_top['Feature px']} px on the feature)",
+                _sel_top = (str(_top["Model"]), float(_top["Evaluated distance (mm)"]),
+                            f"verdict {_top['Verdict']} at {int(_top['Evaluated distance (mm)'])} mm ({_top['Feature px']} px on the feature)",
                             str(_top["Orientation"]))
 
     if _sel_top is not None:

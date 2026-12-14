@@ -18,6 +18,8 @@ STATUS:  LOCKED | RELEASED-FOR-TEST | TEST-PASS | TEST-FAIL
 | Orkestrator | Muse Ember 1.1 Free (`opencode/muse-ember-1.1-free`) |
 | FE coder / BE coder | privzeto isti model kot orkestrator |
 | FE-1, FE-2, BE-1, BE-2 (testerji) | privzeto isti model kot orkestrator |
+| ROI analitik (plačljivi, 2026-12-14) | `deepseek/deepseek-flash` ($0.15/$0.60 per M tokenov) — odobril uporabnik ("Dovoljujem uporabo plačljivih modelov") |
+| Code review (plačljivi, 2026-12-14) | `openai/gpt-6.3-astra#max` (cena ni javno navedena) — na izrecno uporabnikovo željo, neodvisna globoka recenzija pravilnosti + ROI |
 
 Plačljivi modeli (DeepSeek, ChatGPT/Astra, …) se **ne uporabljajo**, dokler
 uporabnik ne pošlje odobritvenega besedila iz `AGENTS.md` §6.1.
