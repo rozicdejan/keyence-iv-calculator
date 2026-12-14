@@ -13,3 +13,4 @@
 | `main.py` (UI/CSS del), `.streamlit/config.toml` | Orkestrator kot FE coder (muse-ember-1.1-free) | Pre-oblikovanje: profesionalna industrijska tema, kontrast vseh zavihkov | 2026-12-14 | CLOSED (gate 4×PASS, ta commit) |
 | `README.md` | Orkestrator (muse-ember-1.1-free) | 24 modelov, nov frontend, viri slik/specs | 2026-12-14 | CLOSED (gate 4×PASS, ta commit) |
 | `main.py`, `.streamlit/config.toml`, `README.md` | Orkestrator kot FE+BE coder (muse-ember-1.1-free) | Napredni selector + Setup Guide + 3D pogledi + guidance ob Not-suitable + copyright + barve (rdeča samo napaka) | 2026-12-14 | CLOSED (gate 4×PASS, ta commit) |
+| `main.py` | Orkestrator kot BE+FE coder (muse-ember-1.1-free) | Popravek rekomendacji (fit→detekcija) + orientacija kamere 0°/90° (WxH/HxW) v sidebarju, selectorju, guidance in vodniku | 2026-12-14 | CLOSED (gate 4×PASS, ta commit) |

@@ -64,7 +64,17 @@ izbiro in poudarke. Tema je v `.streamlit/config.toml`.
   → kamera/razdalja → preverba/izvoz) z izračuni iz trenutnih vnosov.
 - **Ob »Not suitable«** panel **How to improve this setup** poimenuje vzrok
   (ne prilega se / premalo px / obsegi se ne prekrivajo) in priporoči
-  konkretno kamero in razdaljo z gumbom za uporabo.
+  konkretno kamero in razdaljo z gumbom za uporabo. Priporočila vedno
+  najprej upoštevajo prileganje z margino (razdalja, kjer je del znotraj
+  FOV/ROI), šele nato detekcijo — kamera brez full-pass obsega je označena
+  kot »Closest fit« oz. »Does not fit«, nikoli kot priporočena na razdalji,
+  kjer del ne se prilega.
+- **Orientacija kamere 0°/90°** — senzor 1280×960 pomeni, da rotacija 90°
+  zamenja W×H FOV glede na del (mm/px ostaneta enaka). Za visoke dele je
+  rotirana postavitev pogosto boljša (daljša stran FOV po višini dela).
+  Izbiralnik, guidance in wodnik za vsako kamero preverijo obe orientaciji
+  in predlagajo boljšo; gumb za uporabo nastavi tudi orientacijo
+  v sidebarju (»Camera orientation«).
 - **FOV & Visuals** — izbira **3D / 2D**: 3D pogled (Plotly, brez novih
   odvisnosti) pokaže kamero, stožec FOV in del kot ploščo z razdaljo v mm
   (os razdalje je stisnjena zaradi berljivosti, oznake so prave vrednosti).
