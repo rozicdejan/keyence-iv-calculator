@@ -1,6 +1,7 @@
 import io
 import os
 from datetime import datetime
+from pathlib import Path
 from typing import Dict, List, Tuple, Optional
 
 import pandas as pd
@@ -13,6 +14,7 @@ from PIL import Image
 # CONFIG
 # ============================================================
 PICTURES_FOLDER = "Pictures"
+BASE_DIR = Path(__file__).resolve().parent
 PX_SAMPLES = 10
 APP_TITLE = "Keyence IV4 Smart Camera Engineering Tool"
 
@@ -460,7 +462,7 @@ def get_camera_data() -> Dict[str, Dict]:
         },
         "IV4-500CA": {
             **common,
-            "image": "iv4-500ca.png",
+            "image": "iv4-g500ca.png",
             "min_fov_x": 22,
             "max_fov_x": 1184,
             "min_fov_y": 16,
@@ -492,7 +494,7 @@ def get_camera_data() -> Dict[str, Dict]:
         },
         "IV4-600CA": {
             **common,
-            "image": "iv4-600ca.png",
+            "image": "iv4-g600ca.png",
             "min_fov_x": 51,
             "max_fov_x": 2730,
             "min_fov_y": 38,
@@ -676,6 +678,7 @@ def evaluate_application(cam: Dict, distance_mm: float, part_w: float, part_h: f
     }
 
 
+@st.cache_data(show_spinner=False)
 def find_valid_distance_range(cam: Dict, part_w: float, part_h: float, feature_mm: float, req_px: float, margin_pct: float, step: int = 10) -> Dict:
     valid = []
     samples = []
@@ -692,6 +695,7 @@ def find_valid_distance_range(cam: Dict, part_w: float, part_h: float, feature_m
     return {"valid": True, "min": min(valid), "max": max(valid), "best": best, "samples": samples}
 
 
+@st.cache_data(show_spinner=False)
 def recommend_cameras(cameras: Dict[str, Dict], preferred_distance: float, part_w: float, part_h: float, feature_mm: float, req_px: float, margin_pct: float, require_color: str) -> pd.DataFrame:
     rows = []
     for name, cam in cameras.items():
@@ -747,6 +751,7 @@ def recommend_cameras(cameras: Dict[str, Dict], preferred_distance: float, part_
 # ============================================================
 # EXPORT HELPERS
 # ============================================================
+@st.cache_data(show_spinner=False)
 def generate_excel_log(history: List[Dict]) -> bytes:
     output = io.BytesIO()
     df = pd.DataFrame(history)
@@ -756,11 +761,22 @@ def generate_excel_log(history: List[Dict]) -> bytes:
     return output.read()
 
 
+@st.cache_data(show_spinner=False)
+def recommendations_to_xlsx(df: pd.DataFrame) -> bytes:
+    output = io.BytesIO()
+    with pd.ExcelWriter(output, engine="openpyxl") as writer:
+        df.to_excel(writer, index=False, sheet_name="Recommendations")
+    output.seek(0)
+    return output.read()
+
+
 def generate_pdf_report(report: Dict) -> bytes:
     try:
         from reportlab.lib import colors
         from reportlab.lib.pagesizes import A4
         from reportlab.lib.units import mm
+        from reportlab.pdfbase import pdfmetrics
+        from reportlab.pdfbase.ttfonts import TTFont
         from reportlab.pdfgen import canvas
     except Exception as exc:
         raise RuntimeError(
@@ -771,18 +787,70 @@ def generate_pdf_report(report: Dict) -> bytes:
     c = canvas.Canvas(buffer, pagesize=A4)
     width, height = A4
 
-    def line(y, text, size=10, color=colors.black, bold=False):
+    # Font z latin-ext (č/ć/ž/š), sicer Helvetica pokvari znake v imenih.
+    font_regular, font_bold = "Helvetica", "Helvetica-Bold"
+    for _font_name, _candidates in [
+        ("PDFSans", [r"C:\Windows\Fonts\arial.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf"]),
+        ("PDFSans-Bold", [r"C:\Windows\Fonts\arialbd.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"]),
+    ]:
+        for _path in _candidates:
+            if os.path.exists(_path):
+                try:
+                    pdfmetrics.registerFont(TTFont(_font_name, _path))
+                    if _font_name == "PDFSans":
+                        font_regular = _font_name
+                    else:
+                        font_bold = _font_name
+                except Exception:
+                    pass
+                break
+
+    def line(y, text, size=10, color=colors.black, bold=False, x_mm=18):
         c.setFillColor(color)
-        c.setFont("Helvetica-Bold" if bold else "Helvetica", size)
-        c.drawString(18 * mm, y, text)
+        c.setFont(font_bold if bold else font_regular, size)
+        c.drawString(x_mm * mm, y, text)
+
+    def split_wrapped(text, font_name, size, max_width_pt):
+        """Prelomi besedilo, tudi znotraj predolge besede brez presledkov."""
+        lines, cur = [], ""
+        for word in str(text).split():
+            while pdfmetrics.stringWidth(word, font_name, size) > max_width_pt:
+                avail = max_width_pt - (pdfmetrics.stringWidth(cur + " ", font_name, size) if cur else 0)
+                cut = 1
+                while cut < len(word) and pdfmetrics.stringWidth(word[:cut + 1], font_name, size) <= avail:
+                    cut += 1
+                cur = f"{cur} {word[:cut]}".strip()
+                lines.append(cur)
+                cur = ""
+                word = word[cut:]
+            trial = f"{cur} {word}".strip()
+            if pdfmetrics.stringWidth(trial, font_name, size) <= max_width_pt or not cur:
+                cur = trial
+            else:
+                lines.append(cur)
+                cur = word
+        if cur:
+            lines.append(cur)
+        return lines or [""]
+
+    def wrapped_lines(y, text, size=10, color=colors.black, bold=False, max_width_pt=None, bullet=False, line_gap_mm=6):
+        if max_width_pt is None:
+            max_width_pt = width - 36 * mm
+        font_name = font_bold if bold else font_regular
+        chunks = split_wrapped(text, font_name, size, max_width_pt)
+        for idx, chunk in enumerate(chunks):
+            prefix = "• " if (bullet and idx == 0) else ""
+            line(y, f"{prefix}{chunk}", size=size, color=color, bold=bold)
+            y -= line_gap_mm * mm
+        return y
 
     y = height - 18 * mm
     c.setFillColor(colors.HexColor("#143b63"))
     c.rect(0, height - 30 * mm, width, 30 * mm, fill=1, stroke=0)
     c.setFillColor(colors.white)
-    c.setFont("Helvetica-Bold", 16)
+    c.setFont(font_bold, 16)
     c.drawString(18 * mm, height - 18 * mm, "Keyence IV4 Engineering Report")
-    c.setFont("Helvetica", 9)
+    c.setFont(font_regular, 9)
     c.drawString(18 * mm, height - 24 * mm, report["created"])
 
     y = height - 42 * mm
@@ -797,40 +865,59 @@ def generate_pdf_report(report: Dict) -> bytes:
         ("Verdict", report["verdict_text"]),
     ]
 
+    x1_mm = 20
+    x2_mm = 105
+    col_width_pt = 76 * mm
+    wrapped_blocks = [
+        (k, split_wrapped(str(v), font_regular, 11, col_width_pt))
+        for k, v in blocks
+    ]
+
+    def _col_height_mm(col_blocks):
+        if not col_blocks:
+            return 0
+        total = sum(5 + 5 * (max(1, len(lines)) - 1) for _, lines in col_blocks)
+        total += 7 * (len(col_blocks) - 1)
+        return total + 10
+
+    rect_h_mm = max(_col_height_mm(wrapped_blocks[:4]), _col_height_mm(wrapped_blocks[4:]))
     c.setStrokeColor(colors.HexColor("#d7e2ee"))
     c.setFillColor(colors.HexColor("#f8fbff"))
-    c.roundRect(14 * mm, y - 48 * mm, width - 28 * mm, 52 * mm, 4 * mm, fill=1, stroke=1)
+    c.roundRect(14 * mm, y - rect_h_mm * mm, width - 28 * mm, rect_h_mm * mm, 4 * mm, fill=1, stroke=1)
 
-    x1 = 20 * mm
-    x2 = 105 * mm
-    cur_y1 = y - 4 * mm
-    cur_y2 = y - 4 * mm
-    for i, (k, v) in enumerate(blocks):
+    cur_y1 = y - 6 * mm
+    cur_y2 = y - 6 * mm
+    for i, (k, value_lines) in enumerate(wrapped_blocks):
+        cur_y = cur_y1 if i < 4 else cur_y2
+        x_mm = x1_mm if i < 4 else x2_mm
+        line(cur_y, f"{k}:", size=9, color=colors.HexColor("#5d748a"), bold=True, x_mm=x_mm)
+        vy = cur_y - 5 * mm
+        for value_line in value_lines:
+            line(vy, value_line, size=11, color=colors.HexColor("#17202a"), x_mm=x_mm)
+            vy -= 5 * mm
+        advance_mm = (5 + 5 * (max(1, len(value_lines)) - 1)) + 7
         if i < 4:
-            line(cur_y1, f"{k}:", size=9, color=colors.HexColor("#5d748a"), bold=True)
-            line(cur_y1 - 5 * mm, str(v), size=11, color=colors.HexColor("#17202a"))
-            cur_y1 -= 12 * mm
+            cur_y1 -= advance_mm * mm
         else:
-            line(cur_y2, f"{k}:", size=9, color=colors.HexColor("#5d748a"), bold=True)
-            line(cur_y2 - 5 * mm, str(v), size=11, color=colors.HexColor("#17202a"))
-            cur_y2 -= 12 * mm
+            cur_y2 -= advance_mm * mm
 
-    y -= 62 * mm
+    y -= (rect_h_mm + 10) * mm
     line(y, "Application Inputs", size=12, color=colors.HexColor("#143b63"), bold=True)
     y -= 8 * mm
     for text in report["application_lines"]:
-        line(y, f"• {text}", size=10, color=colors.HexColor("#1f2f3d"))
-        y -= 6 * mm
+        if y < 35 * mm:
+            c.showPage()
+            y = height - 20 * mm
+        y = wrapped_lines(y, text, size=10, color=colors.HexColor("#1f2f3d"), bullet=True, max_width_pt=width - 36 * mm - 14)
 
     y -= 4 * mm
     line(y, "Engineering Notes", size=12, color=colors.HexColor("#143b63"), bold=True)
     y -= 8 * mm
     for text in report["notes_lines"]:
-        line(y, f"• {text}", size=10, color=colors.HexColor("#1f2f3d"))
-        y -= 6 * mm
         if y < 35 * mm:
             c.showPage()
             y = height - 20 * mm
+        y = wrapped_lines(y, text, size=10, color=colors.HexColor("#1f2f3d"), bullet=True, max_width_pt=width - 36 * mm - 14)
 
     c.showPage()
     c.save()
@@ -860,6 +947,11 @@ def build_specs_dataframe(iv4_data: Dict) -> pd.DataFrame:
             rows.append(row)
             first = False
     return pd.DataFrame(rows)
+
+
+@st.cache_data(show_spinner=False)
+def get_specs_dataframe() -> pd.DataFrame:
+    return build_specs_dataframe(get_iv4_specs_data())
 
 
 def render_specs_html(df: pd.DataFrame, differences_only: bool = False):
@@ -898,17 +990,35 @@ def render_specs_html(df: pd.DataFrame, differences_only: bool = False):
 # ============================================================
 # CHARTS
 # ============================================================
-def build_distance_sweep_figure(cam: Dict, part_w: float, part_h: float, feature_mm: float, req_px: float, margin_pct: float, current_distance: float) -> go.Figure:
-    distances = list(range(int(cam["min_dist"]), int(cam["max_dist"]) + 1, 25))
-    fov_w, min_feature_3px, px_on_feature, fit_pass, det_pass = [], [], [], [], []
-
+@st.cache_data(show_spinner=False)
+def _distance_sweep_data(min_dist: int, max_dist: int, min_fov_x: float, max_fov_x: float, min_fov_y: float, max_fov_y: float, resolution_h: int, resolution_v: int, part_w: float, part_h: float, feature_mm: float, req_px: float, margin_pct: float) -> Tuple[Tuple[float, ...], Tuple[float, ...], Tuple[float, ...], Tuple[float, ...]]:
+    cam = {
+        "min_dist": min_dist,
+        "max_dist": max_dist,
+        "min_fov_x": min_fov_x,
+        "max_fov_x": max_fov_x,
+        "min_fov_y": min_fov_y,
+        "max_fov_y": max_fov_y,
+        "resolution_h": resolution_h,
+        "resolution_v": resolution_v,
+    }
+    distances = tuple(range(int(min_dist), int(max_dist) + 1, 25))
+    fov_w, min_feature_3px, px_on_feature = [], [], []
     for d in distances:
         res = evaluate_application(cam, d, part_w, part_h, feature_mm, req_px, margin_pct)
         fov_w.append(res["fov_x"])
         min_feature_3px.append(res["min_feature_3px"])
         px_on_feature.append(res["px_on_feature"])
-        fit_pass.append(1 if res["fit_ok"] else 0)
-        det_pass.append(1 if res["detect_ok"] else 0)
+    return distances, tuple(fov_w), tuple(min_feature_3px), tuple(px_on_feature)
+
+
+def build_distance_sweep_figure(cam: Dict, part_w: float, part_h: float, feature_mm: float, req_px: float, margin_pct: float, current_distance: float) -> go.Figure:
+    distances, fov_w, min_feature_3px, px_on_feature = _distance_sweep_data(
+        int(cam["min_dist"]), int(cam["max_dist"]),
+        cam["min_fov_x"], cam["max_fov_x"], cam["min_fov_y"], cam["max_fov_y"],
+        int(cam["resolution_h"]), int(cam["resolution_v"]),
+        part_w, part_h, feature_mm, req_px, margin_pct,
+    )
 
     fig = go.Figure()
     fig.add_trace(go.Scatter(x=distances, y=fov_w, mode="lines", name="FOV width (mm)", yaxis="y1"))
@@ -919,7 +1029,7 @@ def build_distance_sweep_figure(cam: Dict, part_w: float, part_h: float, feature
         margin=dict(l=20, r=20, t=20, b=20),
         paper_bgcolor="white",
         plot_bgcolor="white",
-        legend=dict(orientation="h", y=1.04, x=0),
+        legend=dict(orientation="h", y=-0.16, x=0),
         yaxis=dict(title="FOV width (mm)", showgrid=True, gridcolor="#edf2f7"),
         yaxis2=dict(title="Min feature @ 3 px (mm)", overlaying="y", side="right"),
         xaxis=dict(title="Distance (mm)", showgrid=False),
@@ -993,7 +1103,7 @@ if "history" not in st.session_state:
 
 cameras = get_camera_data()
 iv4_specs = get_iv4_specs_data()
-specs_df = build_specs_dataframe(iv4_specs)
+specs_df = get_specs_dataframe()
 
 
 # ============================================================
@@ -1041,10 +1151,11 @@ with st.sidebar:
     st.markdown(f"**Resolution:** {cam['resolution_h']} × {cam['resolution_v']} px")
     st.markdown(f"**Illumination:** {cam['illumination']}")
 
-    image_path = os.path.join(os.getcwd(), PICTURES_FOLDER, cam["image"])
-    if os.path.exists(image_path):
+    image_path = BASE_DIR / PICTURES_FOLDER / cam["image"]
+    if image_path.exists():
         try:
-            st.image(Image.open(image_path), caption=camera_name, width="stretch")
+            with Image.open(image_path) as img:
+                st.image(img, caption=camera_name, width="stretch")
         except Exception:
             st.info("Camera image could not be loaded.")
     else:
@@ -1499,34 +1610,37 @@ with reports_tab:
             ] + ([extra_notes] if extra_notes.strip() else []),
         }
 
-        pdf_error = None
-        pdf_bytes = None
-        try:
-            pdf_bytes = generate_pdf_report(report_payload)
-        except Exception as exc:
-            pdf_error = str(exc)
+        # PDF se generira leni — sele ob kliku uporabnika (ROI #2).
+        # Dokler se vhodi ne spremenijo, ostane shranjen v session_state.
+        payload_fingerprint = repr(sorted(
+            (k, v) for k, v in report_payload.items() if k != "created"
+        ))
+        if st.button("Generate PDF report", key="generate_pdf_report"):
+            try:
+                st.session_state["pdf_bytes"] = generate_pdf_report(report_payload)
+                st.session_state["pdf_fingerprint"] = payload_fingerprint
+            except Exception as exc:
+                st.session_state.pop("pdf_bytes", None)
+                st.session_state.pop("pdf_fingerprint", None)
+                st.warning(f"PDF generation failed: {exc}")
 
-        if pdf_error:
-            st.warning(pdf_error)
-        else:
+        if st.session_state.get("pdf_bytes") and st.session_state.get("pdf_fingerprint") == payload_fingerprint:
             st.download_button(
                 "Download PDF report",
-                data=pdf_bytes,
+                data=st.session_state["pdf_bytes"],
                 file_name=f"IV4_Report_{camera_name}_{datetime.now().strftime('%Y%m%d_%H%M')}.pdf",
                 mime="application/pdf",
             )
+        else:
+            st.caption("Klikni »Generate PDF report« za izdelavo PDF-ja. Ob spremembi vnosov se PDF ponovno ustvari šele na nov klik.")
         st.markdown('</div>', unsafe_allow_html=True)
 
         st.markdown('<div class="panel">', unsafe_allow_html=True)
         st.markdown('<div class="panel-title">Export current recommendation table</div>', unsafe_allow_html=True)
         if not recommendation_df.empty:
-            xlsx_table = io.BytesIO()
-            with pd.ExcelWriter(xlsx_table, engine="openpyxl") as writer:
-                recommendation_df.to_excel(writer, index=False, sheet_name="Recommendations")
-            xlsx_table.seek(0)
             st.download_button(
                 "Download recommendations (.xlsx)",
-                data=xlsx_table.getvalue(),
+                data=recommendations_to_xlsx(recommendation_df),
                 file_name=f"IV4_Recommendations_{datetime.now().strftime('%Y%m%d_%H%M')}.xlsx",
                 mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             )

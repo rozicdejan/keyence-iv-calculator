@@ -6,4 +6,6 @@
 
 | File | Owner (agent + model) | Task | Locked at | Status |
 |---|---|---|---|---|
-| _(še ni zaklenjenih datotek)_ | — | — | — | — |
+| `main.py` | Orkestrator kot FE+BE coder, sekvenčno (muse-ember-1.1-free) | ROI #2 cache/leni PDF, ROI #4 slike+Path, PDF prelom/font, tema/legenda | 2026-12-14 | CLOSED (gate 4×PASS, ta commit) |
+| `.devcontainer/devcontainer.json`, `.streamlit/config.toml` | Orkestrator kot BE coder (muse-ember-1.1-free) | ROI #3 varnost strežnika + `[theme] base="light"` | 2026-12-14 | CLOSED (gate 4×PASS, ta commit) |
+| `README.md` | Orkestrator (muse-ember-1.1-free) | Dokumentacija + opis popravkov | 2026-12-14 | CLOSED (gate 4×PASS, ta commit) |

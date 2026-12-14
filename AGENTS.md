@@ -9,9 +9,9 @@
 - Aplikacija je **Streamlit monolit** (`main.py`, ni ločenega frontend/backend
   API-ja, baze ali JS frontenda), zato oba kodirna agenta delata na istem
   repozitoriju in pogosto na istih datotekah → zaklepanje datotek (§4) je obvezno.
-- **⚠️ Veja `main` je prazna** (samo `README.md`); vsa koda je na `origin/master`.
-  **Korak 0** vsakega releasa je zato: vsebino `origin/master` postaviti na `main`
-  (po potrdi uporabnika, §10) in šele nato kodirati/testirati.
+- Veja `main` vsebuje celotno aplikacijo (ROI #1: združitev `origin/master`
+  v `main`, commit `d3ad74b`). Korak 0 je s tem opravljen; nova naloga začne
+  vedno iz aktualnega `main`.
 - Delo se izvaja v odprtem **Visual Studio Code**; testi in sprostitve se
   pripravijo ter pregledajo tam. Testiranje v živo: lokalni **Chrome** (browser
   orodja), v katerega agent odpre lokalno tekočo aplikacijo.
