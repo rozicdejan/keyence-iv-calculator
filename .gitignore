@@ -1,0 +1,17 @@
+# Streamlit skrivnosti — nikoli v repozitorij
+.streamlit/secrets.toml
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Virtualna okolja
+.venv/
+venv/
+
+# Ostalo
+.DS_Store
+Thumbs.db
