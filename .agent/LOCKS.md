@@ -9,3 +9,6 @@
 | `main.py` | Orkestrator kot FE+BE coder, sekvenčno (muse-ember-1.1-free) | ROI #2 cache/leni PDF, ROI #4 slike+Path, PDF prelom/font, tema/legenda | 2026-12-14 | CLOSED (gate 4×PASS, ta commit) |
 | `.devcontainer/devcontainer.json`, `.streamlit/config.toml` | Orkestrator kot BE coder (muse-ember-1.1-free) | ROI #3 varnost strežnika + `[theme] base="light"` | 2026-12-14 | CLOSED (gate 4×PASS, ta commit) |
 | `README.md` | Orkestrator (muse-ember-1.1-free) | Dokumentacija + opis popravkov | 2026-12-14 | CLOSED (gate 4×PASS, ta commit) |
+| `main.py` (DB del) | Orkestrator kot BE coder (muse-ember-1.1-free) | DB: 24 modelov (standard/G/H/HG), Keyence specs 2026-12-14, slike družin | 2026-12-14 | CLOSED (gate 4×PASS, ta commit) |
+| `main.py` (UI/CSS del), `.streamlit/config.toml` | Orkestrator kot FE coder (muse-ember-1.1-free) | Pre-oblikovanje: profesionalna industrijska tema, kontrast vseh zavihkov | 2026-12-14 | CLOSED (gate 4×PASS, ta commit) |
+| `README.md` | Orkestrator (muse-ember-1.1-free) | 24 modelov, nov frontend, viri slik/specs | 2026-12-14 | CLOSED (gate 4×PASS, ta commit) |

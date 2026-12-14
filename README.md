@@ -1,10 +1,10 @@
 # Keyence IV4 Calculator
 
 Streamlit aplikacija za hitro inženirsko odločanje pri izbiri Keyence IV4
-pametne kamere: na podlagi velikosti dela, najmanjšega detajla in zahtevanega
-števila pikslov na detajl izračuna primernost nastavitve, priporočen obseg
-delovnih razdalj in najboljše modele kamer (IV4-400CA/MA, IV4-500CA/MA,
-IV4-600CA/MA).
+pametne kamere/senzorja: na podlagi velikosti dela, najmanjšega detajla in
+zahtevanega števila pikslov na detajl izračuna primernost nastavitve,
+priporočen obseg delovnih razdalj in najboljše modele med vsemi
+**24 modeli** (družine standard / G / H / HG × razredi 400/500/600 × CA/MA).
 
 Zavihki: **Overview** (verdict in povzetek), **Application Sizing**,
 **FOV & Visuals** (grafa), **Compare Models**, **Full Technical Specs** in
@@ -17,7 +17,39 @@ Zavihki: **Overview** (verdict in povzetek), **Application Sizing**,
 | **ROI #1** | Privzeta veja `main` | `main` je vsebovala samo ta README; vsa koda je bila na `origin/master`. Zdaj je celotna aplikacija združena v privzeto vejo `main` (brez force-push). |
 | **ROI #2** | Hitrost / leni izračuni | PDF se je generiral ob **vsaki** spremembi vnosa, izračuni pa so se ponavljali več tisočkrat na rerun. Zdaj: `@st.cache_data` na iskanju razdalj, priporočilih, grafu in izvozih; PDF nastane šele ob kliku **Generate PDF report**, nato pa ga preneseš z gumbom za prenos (velja, dokler se vnosi ne spremenijo). |
 | **ROI #3** | Varnost strežnika | Zagonski ukaz je izključeval zaščiti (`--server.enableCORS false --server.enableXsrfProtection false`). Zdaj zagonski ukaz nima teh zastavic, privzeta varnost pa je zapisana v `.streamlit/config.toml`. |
-| **ROI #4** | Slike kamer | Referenčna imena slik niso obstajala, pot pa je bila odvisna od delovnega imenika (`os.getcwd()`), zato se slike nikoli niso prikazale. Zdaj: pravilna imena (`iv4-g500ca.png`, `iv4-g600ca.png`), pot iz `Path(__file__).parent`, zapiranje slike z `with`, za manjkajoče modele pa označene shematske slike v `Pictures/` (niso fotografije — prave fotografije dodaj z istimi imeni datotek). |
+| **ROI #4** | Slike kamer | Referenčna imena slik niso obstajala, pot pa je bila odvisna od delovnega imenika (`os.getcwd()`), zato se slike nikoli niso prikazale. Zdaj: pot iz `Path(__file__).parent`, zapiranje slike z `with`, družinske fotografije s keyence.eu v `Pictures/` (glej poglavje Baza modelov). |
+
+## Baza modelov in frontend (izdaja 2026-12-14)
+
+Podatki so povzeti s strani
+[keyence.eu IV4 models](https://www.keyence.eu/products/vision/vision-sensor/iv4/models/)
+in [specs](https://www.keyence.eu/products/vision/vision-sensor/iv4/specs/)
+(preverjeno 2026-12-14). V bazi je vseh **24 senzorjev/kamer** — ojačevalca
+(IV4-G120/HG120), luči in kabli niso modeli za kalkulator in niso v bazi.
+
+| Družina | Modeli | Oblika | Zahteva |
+|---|---|---|---|
+| Standard | `IV4-400/500/600CA·MA` | smart camera | — |
+| G | `IV4-G400/G500/G600CA·MA` | compact sensor head | amplifier `IV4-G120` |
+| H | `IV4-H400/H500/H600CA·MA` | smart camera | — |
+| HG | `IV4-HG400/HG500/HG600CA·MA` | compact sensor head | amplifier `IV4-HG120` |
+
+Optika po razredih (enaka v vseh družinah, senzor 1280×960, 1/2,9″ CMOS):
+
+| Razred | Razdalja | FOV (H×V) |
+|---|---|---|
+| 400 narrow / long-range | 400–3000 mm | 58×44 → 464×348 mm |
+| 500 standard | 50–3000 mm | 22×16 → 1184×888 mm |
+| 600 wide | 50–3000 mm | 51×38 → 2730×2044 mm |
+
+Slike: `Pictures/model-iv4-{standard,g,h,hg}.jpg` — družinske fotografije s
+strani keyence.eu, uporabljene kot referenca v stranski vrstici (Keyence
+prikaže isto sliko za vse modele znotraj družine).
+
+Frontend je preoblikovan v mirno industrijsko temo: temna navigacijska
+stranska vrstica, bela delovna površina, Keyence-rdeč poudarek, statusne
+barve (zelena/rumena/rdeča) vedno skupaj z besedilnim verdictom in oznakami
+meritev. Tema (`base="light"`, primarna barva) je v `.streamlit/config.toml`.
 
 ## Namestitev
 
@@ -104,8 +136,9 @@ AGENTS.md                # protokol orkestracije agentov/testerjev
 
 ## Znane omejitve
 
-- `Pictures/iv4-g500ca.png` in `iv4-g600ca.png` sta trenutno enaki datoteki;
-  zamenjaj ju s pravima fotografijama (isti imeni).
-- Za modele brez fotografije so v `Pictures/` shematske slike z oznako modela.
+- Izbirna ultra-ozka leča (OP-88909/OP-89329) za G/HG 500 ni vključena v
+  izračun — kalkulator uporablja osnovno optiko razreda 500 (50–3000 mm).
+- Družinski fotografiji z keyence.eu sta enaki za vse modele znotraj družine
+  (tako jih prikazuje tudi Keyence).
 - `report_generator.py` in `i.py` sta legacy kodi in se ne uporabljata
   (glej ROI #5 v `AGENTS.md`).

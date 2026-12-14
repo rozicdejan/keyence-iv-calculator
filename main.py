@@ -33,51 +33,86 @@ st.markdown(
     """
     <style>
     :root {
-        --bg: #f6f8fb;
+        --bg: #e8edf1;
         --card: #ffffff;
-        --text: #17202a;
-        --muted: #607080;
-        --line: #dfe6ee;
-        --brand: #0b65d8;
-        --brand-soft: #eaf3ff;
-        --ok: #0b8f4d;
-        --ok-soft: #e8f7ef;
-        --warn: #b97500;
-        --warn-soft: #fff6df;
-        --bad: #c7382a;
+        --ink: #14212e;
+        --muted: #4b5e6f;
+        --line: #c7d2dc;
+        --navy: #152738;
+        --navy-soft: #eaf0f5;
+        --accent: #9e1b1b;
+        --ok: #0e6b34;
+        --ok-soft: #e7f4ec;
+        --ok-line: #8fc7a4;
+        --warn: #7a5200;
+        --warn-soft: #fff1cf;
+        --warn-line: #dfbe6b;
+        --bad: #a31621;
         --bad-soft: #fdecea;
-        --slate: #34495e;
+        --bad-line: #e8a49c;
     }
 
     .stApp {
-        background: linear-gradient(180deg, #f7f9fc 0%, #eef3f8 100%);
-        color: var(--text);
+        background: var(--bg);
+        color: var(--ink);
+        font-family: "Segoe UI", Arial, Helvetica, sans-serif;
     }
 
     .block-container {
-        padding-top: 1.2rem;
-        padding-bottom: 4rem;
-        max-width: 1550px;
+        padding-top: 1.1rem;
+        padding-bottom: 3.5rem;
+        max-width: 1520px;
     }
 
+    /* --- Sidebar: temna navigacijska paleta (inženirsko orodje) --- */
     [data-testid="stSidebar"] {
+        background: var(--navy);
+        border-right: 1px solid #0d1a26;
+    }
+
+    [data-testid="stSidebar"] h1,
+    [data-testid="stSidebar"] h2,
+    [data-testid="stSidebar"] h3 {
+        color: #ffffff;
+    }
+
+    [data-testid="stSidebar"] .stMarkdown p,
+    [data-testid="stSidebar"] [data-testid="stWidgetLabel"] p,
+    [data-testid="stSidebar"] label p {
+        color: #d9e4ee;
+    }
+
+    [data-testid="stSidebar"] [data-testid="stCaptionContainer"] p {
+        color: #a9bfd2;
+    }
+
+    [data-testid="stSidebar"] hr {
+        border-color: #33506b;
+    }
+
+    [data-testid="stSidebar"] [data-testid="stTextInput"] input,
+    [data-testid="stSidebar"] [data-testid="stSelectbox"] div[data-baseweb="select"] > div,
+    [data-testid="stSidebar"] .react-aria-ComboBox > div {
         background: #ffffff;
-        border-right: 1px solid var(--line);
+        color: var(--ink);
     }
 
     .hero {
-        background: linear-gradient(135deg, #ffffff 0%, #f2f7ff 100%);
+        background: var(--card);
         border: 1px solid var(--line);
-        border-radius: 18px;
-        padding: 22px 26px;
-        box-shadow: 0 8px 24px rgba(25, 52, 84, 0.06);
+        border-left: 6px solid var(--accent);
+        border-radius: 6px;
+        padding: 18px 22px;
+        box-shadow: 0 1px 3px rgba(20, 33, 46, 0.10);
         margin-bottom: 14px;
     }
 
     .hero h1 {
         margin: 0;
-        font-size: 1.6rem;
-        color: #11263a;
+        font-size: 1.45rem;
+        font-weight: 700;
+        letter-spacing: 0.01em;
+        color: var(--navy);
     }
 
     .hero p {
@@ -86,27 +121,31 @@ st.markdown(
         font-size: 0.94rem;
     }
 
+    .hero b {
+        color: var(--accent);
+    }
+
     .summary-card {
         background: var(--card);
         border: 1px solid var(--line);
-        border-radius: 16px;
-        padding: 14px 16px;
-        box-shadow: 0 5px 16px rgba(16, 35, 58, 0.04);
+        border-top: 3px solid var(--navy);
+        border-radius: 6px;
+        padding: 12px 14px;
         height: 100%;
     }
 
     .summary-label {
         color: var(--muted);
         font-size: 0.72rem;
-        letter-spacing: 0.08em;
+        letter-spacing: 0.09em;
         text-transform: uppercase;
         margin-bottom: 4px;
         font-weight: 700;
     }
 
     .summary-value {
-        color: var(--text);
-        font-size: 1.12rem;
+        color: var(--ink);
+        font-size: 1.1rem;
         font-weight: 700;
         line-height: 1.25;
     }
@@ -120,48 +159,50 @@ st.markdown(
     .panel {
         background: var(--card);
         border: 1px solid var(--line);
-        border-radius: 18px;
-        padding: 18px 18px 16px 18px;
-        box-shadow: 0 6px 20px rgba(16, 35, 58, 0.04);
+        border-radius: 6px;
+        padding: 16px 18px 14px 18px;
         margin-bottom: 14px;
     }
 
     .panel-title {
-        font-size: 0.75rem;
-        letter-spacing: 0.1em;
+        font-size: 0.8rem;
+        letter-spacing: 0.08em;
         text-transform: uppercase;
-        color: var(--muted);
+        color: var(--navy);
         font-weight: 700;
+        border-left: 4px solid var(--accent);
+        padding-left: 8px;
         margin-bottom: 12px;
     }
 
     .verdict-box {
-        border-radius: 16px;
-        padding: 16px 18px;
+        border-radius: 6px;
+        padding: 14px 16px;
         border: 1px solid;
+        border-left-width: 6px;
         margin-bottom: 10px;
     }
 
     .verdict-ok {
         background: var(--ok-soft);
-        border-color: #b7e3c9;
-        color: #0b5c34;
+        border-color: var(--ok-line);
+        color: #0b4a26;
     }
 
     .verdict-warn {
         background: var(--warn-soft);
-        border-color: #efd59a;
-        color: #7c5400;
+        border-color: var(--warn-line);
+        color: #5f3f00;
     }
 
     .verdict-bad {
         background: var(--bad-soft);
-        border-color: #f1bcb4;
-        color: #8e261d;
+        border-color: var(--bad-line);
+        color: #7e1b12;
     }
 
     .verdict-title {
-        font-size: 1rem;
+        font-size: 1.05rem;
         font-weight: 800;
         margin-bottom: 4px;
     }
@@ -180,32 +221,31 @@ st.markdown(
 
     .badge {
         display: inline-block;
-        padding: 6px 10px;
-        border-radius: 999px;
+        padding: 5px 10px;
+        border-radius: 4px;
         font-size: 0.75rem;
         font-weight: 700;
         border: 1px solid;
         background: #fff;
     }
 
-    .badge-ok { color: #0b6c3a; border-color: #b7e3c9; background: #eefaf3; }
-    .badge-warn { color: #8a5b00; border-color: #f0d28c; background: #fff8e7; }
-    .badge-bad { color: #9a261b; border-color: #efb3aa; background: #fff0ee; }
-    .badge-neutral { color: #32506b; border-color: #cfe0f1; background: #f5faff; }
+    .badge-ok { color: #0b5c2e; border-color: var(--ok-line); background: #eefaf3; }
+    .badge-warn { color: #6e4a00; border-color: var(--warn-line); background: #fff8e7; }
+    .badge-bad { color: #8a2015; border-color: var(--bad-line); background: #fff0ee; }
+    .badge-neutral { color: #27435c; border-color: #b9cbdd; background: #f4f8fc; }
 
     .spec-table-wrap {
         background: #fff;
         border: 1px solid var(--line);
-        border-radius: 18px;
+        border-radius: 6px;
         overflow: auto;
-        box-shadow: 0 6px 20px rgba(16, 35, 58, 0.04);
     }
 
     table.spec-table {
         border-collapse: separate;
         border-spacing: 0;
         width: 100%;
-        min-width: 1180px;
+        min-width: 2600px;
         font-size: 0.84rem;
     }
 
@@ -213,10 +253,10 @@ st.markdown(
         position: sticky;
         top: 0;
         z-index: 5;
-        background: #143b63;
+        background: var(--navy);
         color: #fff;
         padding: 12px 10px;
-        border-right: 1px solid #31567b;
+        border-right: 1px solid #33506b;
         text-align: center;
         font-weight: 700;
     }
@@ -228,47 +268,48 @@ st.markdown(
     }
 
     .spec-table thead th:nth-child(2) {
-        left: 220px;
+        left: 210px;
         z-index: 6;
     }
 
     .spec-table tbody td {
-        border-right: 1px solid #ebf0f5;
-        border-bottom: 1px solid #ebf0f5;
-        padding: 10px 12px;
+        border-right: 1px solid #e2eaf1;
+        border-bottom: 1px solid #e2eaf1;
+        padding: 9px 12px;
         vertical-align: top;
         background: #fff;
+        color: var(--ink);
     }
 
     .spec-table tbody tr:nth-child(even) td {
-        background: #fbfdff;
+        background: #f7fafc;
     }
 
     .spec-table tbody td:first-child {
         position: sticky;
         left: 0;
         z-index: 4;
-        min-width: 220px;
-        max-width: 220px;
-        background: #f8fbff;
+        min-width: 210px;
+        max-width: 210px;
+        background: var(--navy-soft);
         font-weight: 700;
-        color: #294a67;
+        color: var(--navy);
     }
 
     .spec-table tbody td:nth-child(2) {
         position: sticky;
-        left: 220px;
+        left: 210px;
         z-index: 4;
-        min-width: 220px;
-        max-width: 220px;
-        background: #fcfdff;
-        color: #4f6273;
+        min-width: 210px;
+        max-width: 210px;
+        background: #f4f8fb;
+        color: #33506b;
         font-weight: 600;
     }
 
     .spec-category {
-        background: #edf4fb !important;
-        color: #1e4669 !important;
+        background: #dce7f0 !important;
+        color: var(--navy) !important;
         font-weight: 800 !important;
         letter-spacing: 0.05em;
         text-transform: uppercase;
@@ -279,20 +320,21 @@ st.markdown(
     }
 
     .footer {
-        color: #738496;
+        color: #43586b;
         font-size: 0.78rem;
         text-align: center;
         margin-top: 10px;
     }
 
     .formula {
-        background: #f8fbff;
-        border: 1px dashed #cfe0f1;
-        border-radius: 12px;
+        background: #f4f7fa;
+        border: 1px dashed var(--line);
+        border-radius: 6px;
         padding: 12px 14px;
         font-size: 0.84rem;
-        color: #3b5368;
+        color: #33506b;
         margin-top: 8px;
+        line-height: 1.5;
     }
     </style>
     """,
@@ -414,6 +456,14 @@ def log_calculation(label: str, data: Dict):
 @st.cache_data
 
 def get_camera_data() -> Dict[str, Dict]:
+    """Baza kamer IV4 (vir: Keyence models/specs strani, 2026-12-14).
+
+    24 senzorjev v 4 družinah × 3 optični razredi (400/500/600) × CA/MA:
+    standard (IV4-), compact sensor head G (IV4-G, potrebuje IV4-G120),
+    H (IV4-H), compact sensor head HG (IV4-HG, potrebuje IV4-HG120).
+    Optika po razredih je enaka v vseh družinah; razlikujeta se oblika
+    (smart camera / sensor head) in teža.
+    """
     common = {
         "resolution_h": 1280,
         "resolution_v": 960,
@@ -427,126 +477,92 @@ def get_camera_data() -> Dict[str, Dict]:
         "tools": "65 tools total",
     }
 
-    return {
-        "IV4-400CA": {
-            **common,
-            "image": "iv4-400ca.png",
-            "min_fov_x": 58,
-            "max_fov_x": 464,
-            "min_fov_y": 44,
-            "max_fov_y": 348,
-            "min_dist": 400,
-            "max_dist": 3000,
-            "color": True,
-            "type": "Narrow field of view",
-            "sensor": '1/2.9 inch colour CMOS',
-            "illumination": "White LED",
-            "lighting": "Pulse / continuous switchable",
-            "weight": "Approx. 300 g",
+    optical = {
+        "400": {
+            "min_fov_x": 58, "max_fov_x": 464, "min_fov_y": 44, "max_fov_y": 348,
+            "min_dist": 400, "max_dist": 3000, "class_type": "Narrow field of view",
         },
-        "IV4-400MA": {
-            **common,
-            "image": "iv4-400ma.png",
-            "min_fov_x": 58,
-            "max_fov_x": 464,
-            "min_fov_y": 44,
-            "max_fov_y": 348,
-            "min_dist": 400,
-            "max_dist": 3000,
-            "color": False,
-            "type": "Narrow field of view",
-            "sensor": '1/2.9 inch monochrome CMOS',
-            "illumination": "Infrared LED",
-            "lighting": "Pulse lighting",
-            "weight": "Approx. 300 g",
+        "500": {
+            "min_fov_x": 22, "max_fov_x": 1184, "min_fov_y": 16, "max_fov_y": 888,
+            "min_dist": 50, "max_dist": 3000, "class_type": "Standard",
         },
-        "IV4-500CA": {
-            **common,
-            "image": "iv4-g500ca.png",
-            "min_fov_x": 22,
-            "max_fov_x": 1184,
-            "min_fov_y": 16,
-            "max_fov_y": 888,
-            "min_dist": 50,
-            "max_dist": 3000,
-            "color": True,
-            "type": "Standard",
-            "sensor": '1/2.9 inch colour CMOS',
-            "illumination": "White LED",
-            "lighting": "Pulse / continuous switchable",
-            "weight": "Approx. 75 g",
-        },
-        "IV4-500MA": {
-            **common,
-            "image": "iv4-500ma.png",
-            "min_fov_x": 22,
-            "max_fov_x": 1184,
-            "min_fov_y": 16,
-            "max_fov_y": 888,
-            "min_dist": 50,
-            "max_dist": 3000,
-            "color": False,
-            "type": "Standard",
-            "sensor": '1/2.9 inch monochrome CMOS',
-            "illumination": "Infrared LED",
-            "lighting": "Pulse lighting",
-            "weight": "Approx. 75 g",
-        },
-        "IV4-600CA": {
-            **common,
-            "image": "iv4-g600ca.png",
-            "min_fov_x": 51,
-            "max_fov_x": 2730,
-            "min_fov_y": 38,
-            "max_fov_y": 2044,
-            "min_dist": 50,
-            "max_dist": 3000,
-            "color": True,
-            "type": "Wide field of view",
-            "sensor": '1/2.9 inch colour CMOS',
-            "illumination": "White LED",
-            "lighting": "Pulse / continuous switchable",
-            "weight": "Approx. 75 g",
-        },
-        "IV4-600MA": {
-            **common,
-            "image": "iv4-600ma.png",
-            "min_fov_x": 51,
-            "max_fov_x": 2730,
-            "min_fov_y": 38,
-            "max_fov_y": 2044,
-            "min_dist": 50,
-            "max_dist": 3000,
-            "color": False,
-            "type": "Wide field of view",
-            "sensor": '1/2.9 inch monochrome CMOS',
-            "illumination": "Infrared LED",
-            "lighting": "Pulse lighting",
-            "weight": "Approx. 75 g",
+        "600": {
+            "min_fov_x": 51, "max_fov_x": 2730, "min_fov_y": 38, "max_fov_y": 2044,
+            "min_dist": 50, "max_dist": 3000, "class_type": "Wide field of view",
         },
     }
+
+    smart_weight = "Approx. 370 g (560 g with AI imaging illumination unit)"
+    head_weight = "Approx. 75 g (225 g with AI imaging illumination unit)"
+    families = [
+        # prefix, kratek opis oblike, slika (vir keyence.eu), teža
+        ("IV4-", "smart camera", "model-iv4-standard.jpg", smart_weight),
+        ("IV4-G", "compact sensor head G", "model-iv4-g.jpg", head_weight),
+        ("IV4-H", "smart camera H", "model-iv4-h.jpg", smart_weight),
+        ("IV4-HG", "compact sensor head HG", "model-iv4-hg.jpg", head_weight),
+    ]
+
+    cameras: Dict[str, Dict] = {}
+    for prefix, form_short, image, weight in families:
+        for cls, opt in optical.items():
+            for is_color, suffix in ((True, "CA"), (False, "MA")):
+                class_type = opt["class_type"]
+                if prefix in ("IV4-G", "IV4-HG") and cls == "400":
+                    class_type = "Long-range, narrow field of view"
+                cameras[f"{prefix}{cls}{suffix}"] = {
+                    **common,
+                    "image": image,
+                    "family": prefix.rstrip("-"),
+                    "form": form_short,
+                    "min_fov_x": opt["min_fov_x"],
+                    "max_fov_x": opt["max_fov_x"],
+                    "min_fov_y": opt["min_fov_y"],
+                    "max_fov_y": opt["max_fov_y"],
+                    "min_dist": opt["min_dist"],
+                    "max_dist": opt["max_dist"],
+                    "color": is_color,
+                    "type": f"{class_type} · {form_short}",
+                    "sensor": "1/2.9 inch colour CMOS" if is_color else "1/2.9 inch monochrome CMOS",
+                    "illumination": "White LED" if is_color else "Infrared LED",
+                    "lighting": "Pulse / continuous switchable" if is_color else "Pulse lighting",
+                    "weight": weight,
+                }
+    return cameras
 
 
 @st.cache_data
 
 def get_iv4_specs_data() -> Dict:
+    """Specifikacije izpeljane iz baze kamer (24 modelov), vir Keyence specs."""
+    cameras = get_camera_data()
+    models = list(cameras.keys())
+
+    def opt_class(name: str) -> str:
+        for cls in ("400", "500", "600"):
+            if cls in name:
+                return cls
+        return "500"
+
+    fov_by_class = {
+        "400": "400 mm: 58 (H) × 44 (V) mm to 3000 mm: 464 (H) × 348 (V) mm",
+        "500": "50 mm: 22 (H) × 16 (V) mm to 3000 mm: 1184 (H) × 888 (V) mm",
+        "600": "50 mm: 51 (H) × 38 (V) mm to 3000 mm: 2730 (H) × 2044 (V) mm",
+    }
+
+    def installed_distance(name: str) -> str:
+        text = "From 400 mm *1" if opt_class(name) == "400" else "From 50 mm *1"
+        if cameras[name]["family"] in ("G", "HG") and opt_class(name) == "500":
+            text += "; with ultra-narrow lens option: 23 to 40 mm"
+        return text
+
     return {
-        "models": ["IV4-400CA", "IV4-400MA", "IV4-500CA", "IV4-500MA", "IV4-600CA", "IV4-600MA"],
+        "models": models,
         "categories": {
             "Basic Information": {
-                "Type": [
-                    "Narrow field of view",
-                    "Narrow field of view",
-                    "Standard",
-                    "Standard",
-                    "Wide field of view",
-                    "Wide field of view",
-                ],
-                "Installed distance": [
-                    "From 400 mm *1", "From 400 mm *1",
-                    "From 50 mm *1", "From 50 mm *1",
-                    "From 50 mm *1", "From 50 mm *1",
-                ],
+                "Type": [cameras[m]["type"] for m in models],
+                "Installed distance": [installed_distance(m) for m in models],
+                "Form factor": [cameras[m]["form"] for m in models],
+                "Weight": [cameras[m]["weight"] for m in models],
             },
             "Tools": {
                 "Available modes": "Standard Mode, Sorting Mode, AI Through Count Mode",
@@ -554,27 +570,13 @@ def get_iv4_specs_data() -> Dict:
                 "Number of tools": "65 tools *4",
             },
             "Field of View": {
-                "Field of view": [
-                    "400 mm: 58 (H) × 44 (V) mm to 3000 mm: 464 (H) × 348 (V) mm",
-                    "400 mm: 58 (H) × 44 (V) mm to 3000 mm: 464 (H) × 348 (V) mm",
-                    "50 mm: 22 (H) × 16 (V) mm to 3000 mm: 1184 (H) × 888 (V) mm",
-                    "50 mm: 22 (H) × 16 (V) mm to 3000 mm: 1184 (H) × 888 (V) mm",
-                    "50 mm: 51 (H) × 38 (V) mm to 3000 mm: 2730 (H) × 2044 (V) mm",
-                    "50 mm: 51 (H) × 38 (V) mm to 3000 mm: 2730 (H) × 2044 (V) mm",
-                ],
+                "Field of view": [fov_by_class[opt_class(m)] for m in models],
             },
             "Settings": {
                 "Switch settings (programs)": "128 programs (with SD card) / 32 programs (without SD card)",
             },
             "Image Receiving Element": {
-                "Type": [
-                    '1/2.9 inch colour CMOS',
-                    '1/2.9 inch monochrome CMOS',
-                    '1/2.9 inch colour CMOS',
-                    '1/2.9 inch monochrome CMOS',
-                    '1/2.9 inch colour CMOS',
-                    '1/2.9 inch monochrome CMOS',
-                ],
+                "Type": [cameras[m]["sensor"] for m in models],
                 "Number of pixels": "1280 (H) × 960 (V)",
             },
             "Image History": {
@@ -597,15 +599,8 @@ def get_iv4_specs_data() -> Dict:
                 "RUN information": "OFF / histogram / processing time / count / output monitor *9",
             },
             "Lights": {
-                "Illumination": ["White LED", "Infrared LED", "White LED", "Infrared LED", "White LED", "Infrared LED"],
-                "Lighting method": [
-                    "Pulse / continuous switchable",
-                    "Pulse lighting",
-                    "Pulse / continuous switchable",
-                    "Pulse lighting",
-                    "Pulse / continuous switchable",
-                    "Pulse lighting",
-                ],
+                "Illumination": [cameras[m]["illumination"] for m in models],
+                "Lighting method": [cameras[m]["lighting"] for m in models],
             },
         },
         "footnotes": [
@@ -618,6 +613,9 @@ def get_iv4_specs_data() -> Dict:
             "*7 Focus can be adjusted automatically during installation, not while running.",
             "*8 Maximum exposure time is 500 ms only when lighting is OFF.",
             "*9 Can be displayed on IV4-CP70, IV4-DU10, or PC software IV-H1SN.",
+            "Source: Keyence IV4 models & specs pages, keyence.eu (accessed 2026-12-14). "
+            "Compact sensor heads G/HG require the IV4-G120 / IV4-HG120 amplifier; "
+            "images are the family product photos from keyence.eu used as reference.",
         ],
     }
 
@@ -1021,8 +1019,8 @@ def build_distance_sweep_figure(cam: Dict, part_w: float, part_h: float, feature
     )
 
     fig = go.Figure()
-    fig.add_trace(go.Scatter(x=distances, y=fov_w, mode="lines", name="FOV width (mm)", yaxis="y1"))
-    fig.add_trace(go.Scatter(x=distances, y=min_feature_3px, mode="lines", name="Min feature @ 3 px (mm)", yaxis="y2"))
+    fig.add_trace(go.Scatter(x=distances, y=fov_w, mode="lines", name="FOV width (mm)", yaxis="y1", line=dict(color="#152738", width=2.5)))
+    fig.add_trace(go.Scatter(x=distances, y=min_feature_3px, mode="lines", name="Min feature @ 3 px (mm)", yaxis="y2", line=dict(color="#9e1b1b", width=2.5)))
     fig.add_vline(x=current_distance, line_width=2, line_dash="dash", annotation_text="Current")
     fig.update_layout(
         height=360,
@@ -1053,11 +1051,12 @@ def build_fov_overlay_figure(eval_res: Dict, part_w: float, part_h: float, roi_w
     fig.add_shape(type="rect", x0=-part_half_x, x1=part_half_x, y0=-part_half_y, y1=part_half_y, line=dict(width=2), fillcolor="rgba(11,143,77,0.12)")
     fig.add_shape(type="rect", x0=-roi_half_x, x1=roi_half_x, y0=-roi_half_y, y1=roi_half_y, line=dict(width=2, dash="dot"), fillcolor="rgba(199,56,42,0.12)")
 
-    fig.add_annotation(x=0, y=half_y * 1.06, text=f"Full FOV {fov_x:.0f} × {fov_y:.0f} mm", showarrow=False)
-    fig.add_annotation(x=0, y=0, text=f"Part {part_w:.0f} × {part_h:.0f} mm", showarrow=False)
-    fig.add_annotation(x=0, y=-roi_half_y - 8, text=f"ROI {roi_w:.0f} × {roi_h:.0f} mm", showarrow=False)
-
     pad = max(fov_x, fov_y) * 0.15
+    # Anotacije stran od robov pravokotnikov + bela podlaga (berljivost, FE-2).
+    _annot_bg = dict(bgcolor="rgba(255,255,255,0.88)", borderpad=3)
+    fig.add_annotation(x=0, y=half_y + pad * 0.35, text=f"Full FOV {fov_x:.0f} × {fov_y:.0f} mm", showarrow=False, **_annot_bg)
+    fig.add_annotation(x=0, y=0, text=f"Part {part_w:.0f} × {part_h:.0f} mm", showarrow=False, **_annot_bg)
+    fig.add_annotation(x=0, y=-half_y - pad * 0.55, text=f"ROI {roi_w:.0f} × {roi_h:.0f} mm", showarrow=False, **_annot_bg)
     fig.update_layout(
         height=420,
         margin=dict(l=15, r=15, t=25, b=15),
@@ -1080,9 +1079,9 @@ def build_side_view_figure(cam: Dict, eval_res: Dict, part_w: float) -> go.Figur
     fig.add_shape(type="line", x0=0, x1=dist, y0=0, y1=half, line=dict(width=2))
     fig.add_shape(type="line", x0=0, x1=dist, y0=0, y1=-half, line=dict(width=2))
     fig.add_shape(type="rect", x0=dist - 8, x1=dist + 8, y0=-(part_w / 2), y1=(part_w / 2), line=dict(width=2), fillcolor="rgba(11,143,77,0.15)")
-    fig.add_annotation(x=0, y=50, text=cam.get("type", "Camera"), showarrow=False)
-    fig.add_annotation(x=dist / 2, y=half + 25, text=f"Distance {dist:.0f} mm", showarrow=False)
-    fig.add_annotation(x=dist + 30, y=0, text=f"FOV width {fov_x:.0f} mm", showarrow=False)
+    fig.add_annotation(x=0, y=50, text=cam.get("form", "Camera"), xanchor="left", showarrow=False)
+    fig.add_annotation(x=dist / 2, y=half + 25, text=f"Distance {dist:.0f} mm", showarrow=False, bgcolor="rgba(255,255,255,0.88)", borderpad=3)
+    fig.add_annotation(x=dist / 2, y=-half - 30, text=f"FOV width {fov_x:.0f} mm", showarrow=False, bgcolor="rgba(255,255,255,0.88)", borderpad=3)
 
     fig.update_layout(
         height=300,
@@ -1146,6 +1145,8 @@ with st.sidebar:
     st.markdown("---")
     st.markdown("### Selected Camera")
     st.markdown(f"**Type:** {cam['type']}")
+    st.markdown(f"**Form:** {cam['form']}")
+    st.markdown(f"**Weight:** {cam['weight']}")
     st.markdown(f"**Sensor:** {'Colour' if cam['color'] else 'Monochrome'}")
     st.markdown(f"**Distance range:** {cam['min_dist']} to {cam['max_dist']} mm")
     st.markdown(f"**Resolution:** {cam['resolution_h']} × {cam['resolution_v']} px")
@@ -1197,7 +1198,7 @@ st.markdown(
     <div class="hero">
         <h1>{APP_TITLE}</h1>
         <p>
-            Engineering-first sizing workflow for part fit, feature detectability, mounting distance, and model selection.
+            Engineering-first sizing workflow for part fit, feature detectability, mounting distance, and model selection across all 24 IV4 models (standard / G / H / HG).
             Active model: <b>{camera_name}</b>
         </p>
     </div>
@@ -1546,8 +1547,8 @@ with compare_tab:
     st.markdown('<div class="panel-title">Comparison chart</div>', unsafe_allow_html=True)
     cmp_fig = go.Figure()
     metrics = ["FOV width (mm)", "FOV height (mm)", "Feature px", "Fit margin (%)"]
-    cmp_fig.add_trace(go.Bar(name=cam_a_name, x=metrics, y=[res_a['fov_x'], res_a['fov_y'], res_a['px_on_feature'], res_a['fit_margin_pct']]))
-    cmp_fig.add_trace(go.Bar(name=cam_b_name, x=metrics, y=[res_b['fov_x'], res_b['fov_y'], res_b['px_on_feature'], res_b['fit_margin_pct']]))
+    cmp_fig.add_trace(go.Bar(name=cam_a_name, x=metrics, y=[res_a['fov_x'], res_a['fov_y'], res_a['px_on_feature'], res_a['fit_margin_pct']], marker_color="#152738"))
+    cmp_fig.add_trace(go.Bar(name=cam_b_name, x=metrics, y=[res_b['fov_x'], res_b['fov_y'], res_b['px_on_feature'], res_b['fit_margin_pct']], marker_color="#9e1b1b"))
     cmp_fig.update_layout(height=320, barmode="group", paper_bgcolor="white", plot_bgcolor="white", margin=dict(l=20, r=20, t=10, b=20), legend=dict(orientation="h", y=1.05, x=0))
     st.plotly_chart(cmp_fig, width="stretch")
     st.markdown('</div>', unsafe_allow_html=True)
