@@ -47,9 +47,28 @@ strani keyence.eu, uporabljene kot referenca v stranski vrstici (Keyence
 prikaže isto sliko za vse modele znotraj družine).
 
 Frontend je preoblikovan v mirno industrijsko temo: temna navigacijska
-stranska vrstica, bela delovna površina, Keyence-rdeč poudarek, statusne
-barve (zelena/rumena/rdeča) vedno skupaj z besedilnim verdictom in oznakami
-meritev. Tema (`base="light"`, primarna barva) je v `.streamlit/config.toml`.
+stranska vrstica, bela delovna površina, statusne barve vedno skupaj z
+besedilnim verdictom in oznakami meritev. **Rdeča je samo za napake**
+(»Not suitable«), rumena za opozorila (»Marginal«), siva/mornarica pa za
+izbiro in poudarke. Tema je v `.streamlit/config.toml`.
+
+### Napredni izbiralnik, vodnik in 3D pogledi
+
+- **Advanced Selector** — trije načini izbire v istih tabelah kot drugod:
+  po delu+detajlu (privzeto iz sidebarja, filtri: senzor, samo polnoprehodne
+  kamere, samo že prehodne pri trenutni razdalji; sortiranje po px/FOV/
+  razdalji), po ciljnem FOV (katera kamera doseže FOV v svojem obsegu) in
+  pri fiksni razdalji. Gumb **Use …** nastavi kamero+razdaljo v sidebarju
+  in celotna aplikacija preračuna.
+- **Setup Guide** — vodenje v 5 korakih (del/detajl → prileganje → detekcija
+  → kamera/razdalja → preverba/izvoz) z izračuni iz trenutnih vnosov.
+- **Ob »Not suitable«** panel **How to improve this setup** poimenuje vzrok
+  (ne prilega se / premalo px / obsegi se ne prekrivajo) in priporoči
+  konkretno kamero in razdaljo z gumbom za uporabo.
+- **FOV & Visuals** — izbira **3D / 2D**: 3D pogled (Plotly, brez novih
+  odvisnosti) pokaže kamero, stožec FOV in del kot ploščo z razdaljo v mm
+  (os razdalje je stisnjena zaradi berljivosti, oznake so prave vrednosti).
+- Noga strani: `© <leto> Dejan Rožič`.
 
 ## Namestitev
 

@@ -40,7 +40,7 @@ st.markdown(
         --line: #c7d2dc;
         --navy: #152738;
         --navy-soft: #eaf0f5;
-        --accent: #9e1b1b;
+        --accent: #33506b;
         --ok: #0e6b34;
         --ok-soft: #e7f4ec;
         --ok-line: #8fc7a4;
@@ -59,8 +59,8 @@ st.markdown(
     }
 
     .block-container {
-        padding-top: 1.1rem;
-        padding-bottom: 3.5rem;
+        padding-top: 0.8rem;
+        padding-bottom: 2.5rem;
         max-width: 1520px;
     }
 
@@ -102,9 +102,9 @@ st.markdown(
         border: 1px solid var(--line);
         border-left: 6px solid var(--accent);
         border-radius: 6px;
-        padding: 18px 22px;
+        padding: 14px 20px;
         box-shadow: 0 1px 3px rgba(20, 33, 46, 0.10);
-        margin-bottom: 14px;
+        margin-bottom: 12px;
     }
 
     .hero h1 {
@@ -130,7 +130,7 @@ st.markdown(
         border: 1px solid var(--line);
         border-top: 3px solid var(--navy);
         border-radius: 6px;
-        padding: 12px 14px;
+        padding: 10px 12px;
         height: 100%;
     }
 
@@ -160,8 +160,8 @@ st.markdown(
         background: var(--card);
         border: 1px solid var(--line);
         border-radius: 6px;
-        padding: 16px 18px 14px 18px;
-        margin-bottom: 14px;
+        padding: 14px 16px 12px 16px;
+        margin-bottom: 12px;
     }
 
     .panel-title {
@@ -177,7 +177,7 @@ st.markdown(
 
     .verdict-box {
         border-radius: 6px;
-        padding: 14px 16px;
+        padding: 12px 14px;
         border: 1px solid;
         border-left-width: 6px;
         margin-bottom: 10px;
@@ -448,6 +448,12 @@ def log_calculation(label: str, data: Dict):
     }
     row.update(data)
     st.session_state.history.append(row)
+
+
+def _apply_camera_and_distance(model_name: str, distance_mm: float):
+    """Callback: iz guide/selectorja nastavi kamero in razdaljo v sidebarju."""
+    st.session_state["selected_camera_main"] = model_name
+    st.session_state["preferred_distance_main"] = float(distance_mm)
 
 
 # ============================================================
@@ -746,6 +752,78 @@ def recommend_cameras(cameras: Dict[str, Dict], preferred_distance: float, part_
     return df.sort_values(["_rank_key", "Score"], ascending=[True, False]).drop(columns=["_rank_key"]).reset_index(drop=True)
 
 
+def best_effort_eval(cam: Dict, part_w: float, part_h: float, feature_mm: float, req_px: float, margin_pct: float) -> Tuple[Dict, Dict]:
+    """Najboljsi dosegljivi rezultat kamere: v validnem obsegu 'best', sicer
+    vzorec z najvecjim stevilom opravljenih pogojev in nato najvec px."""
+    rng = find_valid_distance_range(cam, part_w, part_h, feature_mm, req_px, margin_pct)
+    if rng["valid"]:
+        return rng, evaluate_application(cam, rng["best"], part_w, part_h, feature_mm, req_px, margin_pct)
+    best_sample = max(
+        rng["samples"],
+        key=lambda s: ((1 if s["fit_ok"] else 0) + (1 if s["detect_ok"] else 0), s["px_on_feature"]),
+    )
+    return rng, best_sample
+
+
+def camera_diagnosis(cam: Dict, part_w: float, part_h: float, feature_mm: float, req_px: float, margin_pct: float, preferred_distance: float) -> Dict:
+    """Razlogi in konkretni predlogi za izboljsanje nastavitve (za Overview/Guide)."""
+    rng = find_valid_distance_range(cam, part_w, part_h, feature_mm, req_px, margin_pct)
+    samples = rng["samples"]
+    at_min = evaluate_application(cam, cam["min_dist"], part_w, part_h, feature_mm, req_px, margin_pct)
+    at_max = evaluate_application(cam, cam["max_dist"], part_w, part_h, feature_mm, req_px, margin_pct)
+    first_fit = next((s for s in samples if s["fit_ok"]), None)
+    issues: List[str] = []
+    suggestions: List[str] = []
+
+    if rng["valid"]:
+        if not (rng["min"] <= preferred_distance <= rng["max"]):
+            best_ev = evaluate_application(cam, rng["best"], part_w, part_h, feature_mm, req_px, margin_pct)
+            suggestions.append(
+                f"Move the mounting distance into the full-pass range "
+                f"{rng['min']} to {rng['max']} mm (best {rng['best']} mm, "
+                f"feature {best_ev['px_on_feature']:.2f} px there)."
+            )
+    else:
+        fit_possible = first_fit is not None
+        detect_at_min = at_min["detect_ok"]
+        if not fit_possible:
+            issues.append(
+                f"Part with margin needs {fmt_pair_mm(part_w * (1 + margin_pct / 100), part_h * (1 + margin_pct / 100))}, "
+                f"but the largest FOV at {cam['max_dist']} mm is only {fmt_pair_mm(at_max['fov_x'], at_max['fov_y'])} — this camera can never fit the part."
+            )
+        if not detect_at_min:
+            issues.append(
+                f"Even at the closest distance ({cam['min_dist']} mm) the feature is only "
+                f"{at_min['px_on_feature']:.2f} px (need {req_px} px) — choose a narrower field-of-view camera (400/500 class) or reduce the required pixels."
+            )
+        if fit_possible and detect_at_min:
+            issues.append(
+                "Fit and detection do not overlap: the part only fits farther away, "
+                "but there the feature falls below the required pixels."
+            )
+        if first_fit is not None:
+            suggestions.append(
+                f"Closest distance where the part fits is {first_fit['distance']} mm; "
+                f"the feature there is {first_fit['px_on_feature']:.2f} px — either accept "
+                f"{first_fit['px_on_feature']:.2f} px (lower the requirement), choose a narrower-FOV camera, or reduce the fit margin."
+            )
+        if at_min["fit_ok"] and not detect_at_min:
+            suggestions.append(
+                f"At the closest distance the part fits but the feature is {at_min['px_on_feature']:.2f} px — "
+                f"a narrower-FOV camera at its best distance is the usual fix (see recommendation below)."
+            )
+
+    return {
+        "range": rng,
+        "at_min": at_min,
+        "at_max": at_max,
+        "first_fit": first_fit,
+        "issues": issues,
+        "suggestions": suggestions,
+    }
+
+
+
 # ============================================================
 # EXPORT HELPERS
 # ============================================================
@@ -1020,7 +1098,7 @@ def build_distance_sweep_figure(cam: Dict, part_w: float, part_h: float, feature
 
     fig = go.Figure()
     fig.add_trace(go.Scatter(x=distances, y=fov_w, mode="lines", name="FOV width (mm)", yaxis="y1", line=dict(color="#152738", width=2.5)))
-    fig.add_trace(go.Scatter(x=distances, y=min_feature_3px, mode="lines", name="Min feature @ 3 px (mm)", yaxis="y2", line=dict(color="#9e1b1b", width=2.5)))
+    fig.add_trace(go.Scatter(x=distances, y=min_feature_3px, mode="lines", name="Min feature @ 3 px (mm)", yaxis="y2", line=dict(color="#7a8b99", width=2.5)))
     fig.add_vline(x=current_distance, line_width=2, line_dash="dash", annotation_text="Current")
     fig.update_layout(
         height=360,
@@ -1047,9 +1125,9 @@ def build_fov_overlay_figure(eval_res: Dict, part_w: float, part_h: float, roi_w
     roi_half_y = roi_h / 2
 
     fig = go.Figure()
-    fig.add_shape(type="rect", x0=-half_x, x1=half_x, y0=-half_y, y1=half_y, line=dict(width=2), fillcolor="rgba(11,101,216,0.08)")
-    fig.add_shape(type="rect", x0=-part_half_x, x1=part_half_x, y0=-part_half_y, y1=part_half_y, line=dict(width=2), fillcolor="rgba(11,143,77,0.12)")
-    fig.add_shape(type="rect", x0=-roi_half_x, x1=roi_half_x, y0=-roi_half_y, y1=roi_half_y, line=dict(width=2, dash="dot"), fillcolor="rgba(199,56,42,0.12)")
+    fig.add_shape(type="rect", x0=-half_x, x1=half_x, y0=-half_y, y1=half_y, line=dict(width=2, color="#152738"), fillcolor="rgba(21,39,56,0.07)")
+    fig.add_shape(type="rect", x0=-part_half_x, x1=part_half_x, y0=-part_half_y, y1=part_half_y, line=dict(width=2, color="#52667a"), fillcolor="rgba(82,102,122,0.16)")
+    fig.add_shape(type="rect", x0=-roi_half_x, x1=roi_half_x, y0=-roi_half_y, y1=roi_half_y, line=dict(width=2, color="#43586b", dash="dot"), fillcolor="rgba(82,102,122,0.07)")
 
     pad = max(fov_x, fov_y) * 0.15
     # Anotacije stran od robov pravokotnikov + bela podlaga (berljivost, FE-2).
@@ -1078,7 +1156,7 @@ def build_side_view_figure(cam: Dict, eval_res: Dict, part_w: float) -> go.Figur
     fig.add_shape(type="line", x0=dist, x1=dist, y0=-half, y1=half, line=dict(width=2, dash="dot"))
     fig.add_shape(type="line", x0=0, x1=dist, y0=0, y1=half, line=dict(width=2))
     fig.add_shape(type="line", x0=0, x1=dist, y0=0, y1=-half, line=dict(width=2))
-    fig.add_shape(type="rect", x0=dist - 8, x1=dist + 8, y0=-(part_w / 2), y1=(part_w / 2), line=dict(width=2), fillcolor="rgba(11,143,77,0.15)")
+    fig.add_shape(type="rect", x0=dist - 8, x1=dist + 8, y0=-(part_w / 2), y1=(part_w / 2), line=dict(width=2, color="#52667a"), fillcolor="rgba(82,102,122,0.18)")
     fig.add_annotation(x=0, y=50, text=cam.get("form", "Camera"), xanchor="left", showarrow=False)
     fig.add_annotation(x=dist / 2, y=half + 25, text=f"Distance {dist:.0f} mm", showarrow=False, bgcolor="rgba(255,255,255,0.88)", borderpad=3)
     fig.add_annotation(x=dist / 2, y=-half - 30, text=f"FOV width {fov_x:.0f} mm", showarrow=False, bgcolor="rgba(255,255,255,0.88)", borderpad=3)
@@ -1094,11 +1172,166 @@ def build_side_view_figure(cam: Dict, eval_res: Dict, part_w: float) -> go.Figur
     return fig
 
 
+def _box_mesh_3d(cx, cy, cz, hx, hy, hz, color, opacity=0.9, name=None):
+    xs = [cx - hx, cx + hx, cx + hx, cx - hx, cx - hx, cx + hx, cx + hx, cx - hx]
+    ys = [cy - hy, cy - hy, cy + hy, cy + hy, cy - hy, cy - hy, cy + hy, cy + hy]
+    zs = [cz - hz, cz - hz, cz - hz, cz - hz, cz + hz, cz + hz, cz + hz, cz + hz]
+    faces = [
+        (0, 1, 2), (0, 2, 3), (4, 6, 5), (4, 7, 6),
+        (0, 4, 5), (0, 5, 1), (1, 5, 6), (1, 6, 2),
+        (2, 6, 7), (2, 7, 3), (3, 7, 4), (3, 4, 0),
+    ]
+    return go.Mesh3d(
+        x=xs, y=ys, z=zs,
+        i=[f[0] for f in faces], j=[f[1] for f in faces], k=[f[2] for f in faces],
+        color=color, opacity=opacity, flatshading=True, name=name, showscale=False, showlegend=False,
+        lighting=dict(ambient=0.65, diffuse=0.8, specular=0.2, roughness=0.6),
+    )
+
+
+def _legend_dummy_3d(name: str, color: str):
+    """Nevidna sled samo za vnos v legendi (Mesh3d se v legendi ne prikaze)."""
+    return go.Scatter3d(
+        x=[0], y=[0], z=[0], mode="markers",
+        marker=dict(size=9, color=color, symbol="square", opacity=0.0),
+        name=name, showlegend=True,
+    )
+
+
+def _rect_lines_3d(corners, color, width=3, name=None, dash=None):
+    pts = corners + [corners[0]]
+    line = dict(color=color, width=width)
+    if dash:
+        line["dash"] = dash
+    return go.Scatter3d(
+        x=[p[0] for p in pts], y=[p[1] for p in pts], z=[p[2] for p in pts],
+        mode="lines", line=line, name=name, showlegend=name is not None,
+    )
+
+
+def _cone_lines_3d(apex, corners, color="#52667a"):
+    traces = []
+    for c in corners:
+        traces.append(go.Scatter3d(
+            x=[apex[0], c[0]], y=[apex[1], c[1]], z=[apex[2], c[2]],
+            mode="lines", line=dict(color=color, width=2), showlegend=False,
+        ))
+    return traces
+
+
+def _label_3d(x, y, z, text, color="#14212e"):
+    return go.Scatter3d(
+        x=[x], y=[y], z=[z], mode="markers+text",
+        marker=dict(size=1, opacity=0),
+        text=[text], textposition="middle center",
+        textfont=dict(size=12, color=color),
+        showlegend=False,
+    )
+
+
+def build_top_view_3d_figure(eval_res: Dict, part_w: float, part_h: float, roi_w: float, roi_h: float) -> go.Figure:
+    """3D pogled od zgoraj: kamera nad ravnino dela, stožec FOV, del in ROI.
+    Razdalja (z) je stisnjena zaradi berljivosti — oznake so v pravih mm."""
+    fov_x, fov_y = eval_res["fov_x"], eval_res["fov_y"]
+    dist = float(eval_res["distance"])
+    maxdim = max(fov_x, fov_y, part_w, part_h, 1.0)
+    zscale = (0.85 * maxdim) / dist if dist > 0 else 1.0
+    cam_z = dist * zscale
+    thickness = max(2.0, min(part_w, part_h) * 0.07)
+
+    fov_corners = [(-fov_x / 2, -fov_y / 2, 0), (fov_x / 2, -fov_y / 2, 0), (fov_x / 2, fov_y / 2, 0), (-fov_x / 2, fov_y / 2, 0)]
+    roi_corners = [(-roi_w / 2, -roi_h / 2, thickness + 1), (roi_w / 2, -roi_h / 2, thickness + 1), (roi_w / 2, roi_h / 2, thickness + 1), (-roi_w / 2, roi_h / 2, thickness + 1)]
+    cam_body = max(fov_x, fov_y) * 0.10
+
+    fig = go.Figure()
+    # Vrednosti v legendi (brez prostorskih oznak, ki jih seka geometrija).
+    fig.add_trace(_rect_lines_3d(fov_corners, "#152738", 3, f"Full FOV {fov_x:.0f} × {fov_y:.0f} mm"))
+    fig.add_trace(_box_mesh_3d(0, 0, thickness / 2, part_w / 2, part_h / 2, thickness / 2, "#52667a", 0.88, f"Part {part_w:.0f} × {part_h:.0f} mm"))
+    fig.add_trace(_rect_lines_3d(roi_corners, "#43586b", 3, f"ROI {roi_w:.0f} × {roi_h:.0f} mm", dash="dash"))
+    fig.add_trace(_box_mesh_3d(0, 0, cam_z + cam_body / 2, cam_body * 0.7, cam_body * 0.7, cam_body / 2, "#152738", 1.0, f"Camera · {dist:.0f} mm"))
+    fig.add_trace(_legend_dummy_3d(f"Part {part_w:.0f} × {part_h:.0f} mm", "#52667a"))
+    fig.add_trace(_legend_dummy_3d(f"Camera · {dist:.0f} mm", "#152738"))
+    for tr in _cone_lines_3d((0, 0, cam_z), fov_corners):
+        fig.add_trace(tr)
+
+    xr = maxdim * 0.85
+    fig.update_layout(
+        height=440,
+        margin=dict(l=40, r=40, t=40, b=55),
+        title=dict(text="Camera → FOV cone → part", font=dict(size=13, color="#152738")),
+        scene=dict(
+            xaxis=dict(title="", range=[-xr, xr], backgroundcolor="white", gridcolor="#dbe4ec", zerolinecolor="#9db2c4"),
+            yaxis=dict(title="", range=[-xr * 0.75, xr * 0.75], backgroundcolor="white", gridcolor="#dbe4ec", zerolinecolor="#9db2c4"),
+            zaxis=dict(title="", range=[0, cam_z + cam_body * 1.4], backgroundcolor="white", gridcolor="#dbe4ec", zerolinecolor="#9db2c4"),
+            aspectmode="manual",
+            aspectratio=dict(x=1.4, y=1.05, z=0.8),
+            camera=dict(eye=dict(x=1.5, y=-1.5, z=1.1)),
+        ),
+        paper_bgcolor="white",
+        legend=dict(orientation="h", y=-0.08, x=0, font=dict(size=11)),
+        font=dict(color="#14212e"),
+    )
+    return fig
+
+
+def build_side_view_3d_figure(cam: Dict, eval_res: Dict, part_w: float, part_h: float) -> go.Figure:
+    """3D stranski pogled: kamera levo, stožec do ravnine dela desno.
+    Os razdalje (x) je stisnjena zaradi berljivosti — oznake so v pravih mm."""
+    fov_x, fov_y = eval_res["fov_x"], eval_res["fov_y"]
+    dist = float(eval_res["distance"])
+    maxdim = max(fov_x, fov_y, part_w, part_h, 1.0)
+    xscale = (1.25 * maxdim) / dist if dist > 0 else 1.0
+    part_x = dist * xscale
+    thickness = max(2.0, min(part_w, part_h) * 0.07)
+    cam_body = maxdim * 0.12
+
+    fov_corners = [
+        (part_x, -fov_x / 2, -fov_y / 2), (part_x, fov_x / 2, -fov_y / 2),
+        (part_x, fov_x / 2, fov_y / 2), (part_x, -fov_x / 2, fov_y / 2),
+    ]
+
+    fig = go.Figure()
+    fig.add_trace(_box_mesh_3d(-cam_body * 0.8, 0, 0, cam_body * 0.55, cam_body * 0.55, cam_body * 0.55, "#152738", 1.0, f"Camera ({cam.get('form', 'camera')})"))
+    fig.add_trace(_box_mesh_3d(part_x + thickness / 2, 0, 0, thickness / 2, part_w / 2, part_h / 2, "#52667a", 0.9, f"Part {part_w:.0f} × {part_h:.0f} mm"))
+    fig.add_trace(_rect_lines_3d(fov_corners, "#152738", 3, f"Full FOV width {fov_x:.0f} mm"))
+    fig.add_trace(_legend_dummy_3d(f"Part {part_w:.0f} × {part_h:.0f} mm", "#52667a"))
+    fig.add_trace(_legend_dummy_3d(f"Camera ({cam.get('form', 'camera')})", "#152738"))
+    for tr in _cone_lines_3d((0, 0, 0), fov_corners):
+        fig.add_trace(tr)
+    fig.add_trace(_label_3d(part_x / 2, 0, fov_y / 2 + maxdim * 0.10, f"Distance {dist:.0f} mm (scaled)", "#14212e"))
+
+    yr = maxdim * 0.75
+    fig.update_layout(
+        height=440,
+        margin=dict(l=40, r=40, t=40, b=55),
+        title=dict(text="Side view: camera → viewing cone → part plane", font=dict(size=13, color="#152738")),
+        scene=dict(
+            xaxis=dict(title="", range=[-cam_body * 1.6, part_x + maxdim * 0.25], backgroundcolor="white", gridcolor="#dbe4ec", zerolinecolor="#9db2c4"),
+            yaxis=dict(title="", range=[-yr, yr], backgroundcolor="white", gridcolor="#dbe4ec", zerolinecolor="#9db2c4"),
+            zaxis=dict(title="", range=[-yr, yr], backgroundcolor="white", gridcolor="#dbe4ec", zerolinecolor="#9db2c4"),
+            aspectmode="manual",
+            aspectratio=dict(x=1.5, y=1.0, z=1.0),
+            camera=dict(eye=dict(x=1.4, y=-1.6, z=0.9)),
+        ),
+        paper_bgcolor="white",
+        legend=dict(orientation="h", y=-0.08, x=0, font=dict(size=11)),
+        font=dict(color="#14212e"),
+    )
+    return fig
+
+
+
 # ============================================================
 # INIT
 # ============================================================
 if "history" not in st.session_state:
     st.session_state.history = []
+if "selected_camera_main" not in st.session_state:
+    st.session_state.selected_camera_main = "IV4-500CA"
+if "preferred_distance_main" not in st.session_state:
+    st.session_state.preferred_distance_main = 500.0
+if "setup_step" not in st.session_state:
+    st.session_state.setup_step = 1
 
 cameras = get_camera_data()
 iv4_specs = get_iv4_specs_data()
@@ -1112,7 +1345,7 @@ with st.sidebar:
     st.markdown("## 📷 IV4 Engineering Tool")
     st.caption("Light layout focused on engineering decisions")
 
-    camera_name = st.selectbox("Selected camera", list(cameras.keys()), index=2)
+    camera_name = st.selectbox("Selected camera", list(cameras.keys()), key="selected_camera_main")
     cam = cameras[camera_name]
 
     st.markdown("---")
@@ -1127,12 +1360,15 @@ with st.sidebar:
     feature_mm = st.number_input("Smallest feature (mm)", min_value=0.01, value=0.40, step=0.01, format="%.2f")
     req_px = st.select_slider("Required pixels on feature", options=[1, 2, 3, 5, 8, 10], value=3)
     margin_pct = st.slider("Part fit margin (%)", min_value=0, max_value=50, value=10, step=1)
+    st.session_state.preferred_distance_main = clamp(
+        float(st.session_state.preferred_distance_main), cam["min_dist"], cam["max_dist"]
+    )
     preferred_distance = st.slider(
         "Preferred mounting distance (mm)",
         min_value=int(cam["min_dist"]),
         max_value=int(cam["max_dist"]),
-        value=int(clamp(500, cam["min_dist"], cam["max_dist"])),
         step=10,
+        key="preferred_distance_main",
     )
 
     st.markdown("---")
@@ -1233,6 +1469,67 @@ verdict_html(
     ],
 )
 
+if current_eval["verdict"] != "ok" or not range_info["valid"]:
+    _diag = camera_diagnosis(cam, part_w, part_h, feature_mm, req_px, margin_pct, preferred_distance)
+
+    def _row_best_distance(model_name: str):
+        _rng = find_valid_distance_range(cameras[model_name], part_w, part_h, feature_mm, req_px, margin_pct)
+        if _rng["valid"]:
+            return _rng["best"], _rng
+        _, _ev = best_effort_eval(cameras[model_name], part_w, part_h, feature_mm, req_px, margin_pct)
+        return int(_ev["distance"]), _rng
+
+    _alt_row = None
+    if not recommendation_df.empty:
+        _recommended = recommendation_df[recommendation_df["Recommendation"] == "Recommended"]
+        _candidates = _recommended if not _recommended.empty else recommendation_df
+        _different = _candidates[_candidates["Model"] != camera_name]
+        if not _different.empty:
+            _alt_row = _different.iloc[0]
+
+    st.markdown('<div class="panel"><div class="panel-title">How to improve this setup</div>', unsafe_allow_html=True)
+    for _issue in _diag["issues"]:
+        st.write(f"- ✕ {_issue}")
+    for _suggestion in _diag["suggestions"]:
+        st.write(f"- 💡 {_suggestion}")
+
+    if range_info["valid"] and not (range_info["min"] <= preferred_distance <= range_info["max"]):
+        st.button(
+            f"Use best distance {range_info['best']} mm for {camera_name}",
+            on_click=_apply_camera_and_distance,
+            args=(camera_name, float(range_info["best"])),
+            key="apply_best_distance_overview",
+        )
+
+    if _alt_row is not None:
+        _alt_model = str(_alt_row["Model"])
+        _alt_dist, _alt_rng = _row_best_distance(_alt_model)
+        _alt_ev = evaluate_application(cameras[_alt_model], _alt_dist, part_w, part_h, feature_mm, req_px, margin_pct)
+        _alt_status = (
+            f"full-pass range {fmt_mm(_alt_rng['min'], 0)} to {fmt_mm(_alt_rng['max'], 0)}"
+            if _alt_rng["valid"]
+            else f"best compromise at {_alt_dist} mm (verdict {_alt_ev['verdict'].upper()})"
+        )
+        st.write(
+            f"- ✅ Recommended alternative: **{_alt_model}** ({cameras[_alt_model]['type']}) — "
+            f"{_alt_status}; at {_alt_dist} mm the feature is {_alt_ev['px_on_feature']:.2f} px "
+            f"and fit margin {_alt_ev['fit_margin_pct']:.1f}%."
+        )
+        st.button(
+            f"Use {_alt_model} at {_alt_dist} mm",
+            on_click=_apply_camera_and_distance,
+            args=(_alt_model, float(_alt_dist)),
+            key="apply_alt_camera_overview",
+        )
+    elif _diag["first_fit"] is not None:
+        st.write(
+            "- No camera in the current filter passes fully. Try widening the sensor "
+            "preference in the sidebar, or lower the required pixels / fit margin above."
+        )
+    st.markdown('</div>', unsafe_allow_html=True)
+
+
+
 with st.expander("Formulas and assumptions"):
     st.markdown(
         """
@@ -1251,12 +1548,14 @@ with st.expander("Formulas and assumptions"):
 # ============================================================
 # TABS
 # ============================================================
-overview_tab, sizing_tab, visuals_tab, compare_tab, specs_tab, reports_tab = st.tabs(
+overview_tab, sizing_tab, visuals_tab, compare_tab, selector_tab, guide_tab, specs_tab, reports_tab = st.tabs(
     [
         "Overview",
         "Application Sizing",
         "FOV & Visuals",
         "Compare Models",
+        "Advanced Selector",
+        "Setup Guide",
         "Full Technical Specs",
         "Reports & Export",
     ]
@@ -1432,21 +1731,37 @@ with sizing_tab:
 # TAB 3 - FOV & VISUALS
 # ============================================================
 with visuals_tab:
+    view_style = st.radio(
+        "View style",
+        ["3D (camera, cone, part)", "2D scaled drawing"],
+        horizontal=True,
+        key="visuals_style",
+    )
     top_left, top_right = st.columns([1, 1], gap="large")
     with top_left:
         st.markdown('<div class="panel">', unsafe_allow_html=True)
-        st.markdown('<div class="panel-title">Scaled top view: full FOV, part, and ROI</div>', unsafe_allow_html=True)
-        overlay_fig = build_fov_overlay_figure(current_eval, part_w, part_h, roi_w, roi_h)
-        st.plotly_chart(overlay_fig, width="stretch")
-        st.caption("Blue = full FOV, green = part envelope, red dashed = ROI.")
+        if view_style.startswith("3D"):
+            st.markdown('<div class="panel-title">3D top view: camera, FOV cone, part and ROI</div>', unsafe_allow_html=True)
+            st.plotly_chart(build_top_view_3d_figure(current_eval, part_w, part_h, roi_w, roi_h), width="stretch", key="top_view_3d")
+            st.caption("Navy = full FOV and camera, grey slab = part, dashed = ROI. Distance axis is compressed for readability; labels show true mm. Drag to rotate.")
+        else:
+            st.markdown('<div class="panel-title">Scaled top view: full FOV, part, and ROI</div>', unsafe_allow_html=True)
+            overlay_fig = build_fov_overlay_figure(current_eval, part_w, part_h, roi_w, roi_h)
+            st.plotly_chart(overlay_fig, width="stretch")
+            st.caption("Navy outline = full FOV, grey = part envelope, grey dashed = ROI.")
         st.markdown('</div>', unsafe_allow_html=True)
 
     with top_right:
         st.markdown('<div class="panel">', unsafe_allow_html=True)
-        st.markdown('<div class="panel-title">Side view installation sketch</div>', unsafe_allow_html=True)
-        side_fig = build_side_view_figure(cam, current_eval, part_w)
-        st.plotly_chart(side_fig, width="stretch")
-        st.caption("Simple installation drawing showing mounting distance and viewing cone.")
+        if view_style.startswith("3D"):
+            st.markdown('<div class="panel-title">3D side view: mounting distance and viewing cone</div>', unsafe_allow_html=True)
+            st.plotly_chart(build_side_view_3d_figure(cam, current_eval, part_w, part_h), width="stretch", key="side_view_3d")
+            st.caption("Camera on the left, viewing cone to the part plane on the right. Drag to rotate; distance values are true mm, axis compressed.")
+        else:
+            st.markdown('<div class="panel-title">Side view installation sketch</div>', unsafe_allow_html=True)
+            side_fig = build_side_view_figure(cam, current_eval, part_w)
+            st.plotly_chart(side_fig, width="stretch")
+            st.caption("Simple installation drawing showing mounting distance and viewing cone.")
         st.markdown('</div>', unsafe_allow_html=True)
 
     bottom_left, bottom_right = st.columns([1, 1], gap="large")
@@ -1548,13 +1863,304 @@ with compare_tab:
     cmp_fig = go.Figure()
     metrics = ["FOV width (mm)", "FOV height (mm)", "Feature px", "Fit margin (%)"]
     cmp_fig.add_trace(go.Bar(name=cam_a_name, x=metrics, y=[res_a['fov_x'], res_a['fov_y'], res_a['px_on_feature'], res_a['fit_margin_pct']], marker_color="#152738"))
-    cmp_fig.add_trace(go.Bar(name=cam_b_name, x=metrics, y=[res_b['fov_x'], res_b['fov_y'], res_b['px_on_feature'], res_b['fit_margin_pct']], marker_color="#9e1b1b"))
+    cmp_fig.add_trace(go.Bar(name=cam_b_name, x=metrics, y=[res_b['fov_x'], res_b['fov_y'], res_b['px_on_feature'], res_b['fit_margin_pct']], marker_color="#7a8b99"))
     cmp_fig.update_layout(height=320, barmode="group", paper_bgcolor="white", plot_bgcolor="white", margin=dict(l=20, r=20, t=10, b=20), legend=dict(orientation="h", y=1.05, x=0))
     st.plotly_chart(cmp_fig, width="stretch")
     st.markdown('</div>', unsafe_allow_html=True)
 
 
 # ============================================================
+# ============================================================
+# TAB 5A - ADVANCED SELECTOR
+# ============================================================
+with selector_tab:
+    st.markdown('<div class="panel">', unsafe_allow_html=True)
+    st.markdown('<div class="panel-title">Advanced camera selector — find the camera by part, FOV, or distance</div>', unsafe_allow_html=True)
+    st.caption(
+        "Part size, feature, required pixels and margin come from the sidebar. "
+        "Use a filter, sort the table, then apply the top camera — the sidebar selection and distance update and the whole app recalculates."
+    )
+
+    selector_mode = st.radio(
+        "Select cameras by",
+        ["Part & feature (best fit + detection)", "Target FOV", "Fixed mounting distance"],
+        horizontal=True,
+        key="selector_mode",
+    )
+    selector_sensor = st.radio(
+        "Sensor",
+        ["Any", "Colour only", "Monochrome only"],
+        horizontal=True,
+        key="selector_sensor",
+    )
+
+    def _selector_sensor_ok(c) -> bool:
+        if selector_sensor == "Colour only":
+            return bool(c["color"])
+        if selector_sensor == "Monochrome only":
+            return not c["color"]
+        return True
+
+    _sel_top = None  # (model, distance_mm, short_reason)
+
+    if selector_mode.startswith("Part"):
+        _rows = []
+        for _name, _c in cameras.items():
+            if not _selector_sensor_ok(_c):
+                continue
+            _rng, _ev_best = best_effort_eval(_c, part_w, part_h, feature_mm, req_px, margin_pct)
+            _ev_cur = evaluate_application(_c, clamp(preferred_distance, _c["min_dist"], _c["max_dist"]), part_w, part_h, feature_mm, req_px, margin_pct)
+            _rows.append({
+                "Model": _name,
+                "Type": _c["type"],
+                "Full-pass range": f"{_rng['min']} to {_rng['max']} mm" if _rng["valid"] else "No full pass",
+                "Best distance (mm)": int(_ev_best["distance"]),
+                "Verdict @ best": _ev_best["verdict"].upper(),
+                "FOV @ best (mm)": fmt_pair_mm(_ev_best["fov_x"], _ev_best["fov_y"]),
+                "Feature px @ best": round(_ev_best["px_on_feature"], 2),
+                "Fit margin @ best (%)": round(_ev_best["fit_margin_pct"], 1),
+                "Verdict @ current distance": _ev_cur["verdict"].upper(),
+                "_fullpass": bool(_rng["valid"]),
+                "_fov_w": _ev_best["fov_x"],
+                "_fit_ok": bool(_ev_best["fit_ok"]),
+            })
+        _sel_df = pd.DataFrame(_rows)
+        _only_full = st.checkbox("Only cameras with a full-pass distance range", key="selector_only_fullpass")
+        _only_current = st.checkbox("Only cameras that already pass at the current distance", key="selector_only_current")
+        _sort_by = st.selectbox(
+            "Sort by",
+            ["Recommended (full-pass first, then feature px)", "Most pixels on feature", "Largest FOV at best distance", "Smallest FOV that fits", "Shortest best distance"],
+            key="selector_sort",
+        )
+        if not _sel_df.empty:
+            if _only_full:
+                _sel_df = _sel_df[_sel_df["_fullpass"]]
+            if _only_current:
+                _sel_df = _sel_df[_sel_df["Verdict @ current distance"] == "OK"]
+            _verdict_rank = {"OK": 0, "MARGINAL": 1, "FAIL": 2}
+            _sel_df = _sel_df.assign(_vr=_sel_df["Verdict @ best"].map(_verdict_rank).fillna(2))
+            if _sort_by.startswith("Most"):
+                _sel_df = _sel_df.sort_values(["_vr", "Feature px @ best"], ascending=[True, False])
+            elif _sort_by.startswith("Largest"):
+                _sel_df = _sel_df.sort_values(["_vr", "_fov_w"], ascending=[True, False])
+            elif _sort_by.startswith("Smallest"):
+                _sel_df = _sel_df[_sel_df["_fit_ok"]].sort_values(["_vr", "_fov_w"], ascending=[True, True])
+            elif _sort_by.startswith("Shortest"):
+                _sel_df = _sel_df.sort_values(["_vr", "Best distance (mm)"], ascending=[True, True])
+            else:
+                _sel_df = _sel_df.sort_values(["_fullpass", "Feature px @ best"], ascending=[False, False])
+            _sel_df = _sel_df.reset_index(drop=True)
+
+        if _sel_df.empty:
+            st.warning("No camera matches these filters. Loosen the filters or change part/feature inputs in the sidebar.")
+        else:
+            st.dataframe(
+                _sel_df.drop(columns=[c for c in _sel_df.columns if c.startswith("_")]),
+                width="stretch", hide_index=True, height=420,
+            )
+            _top = _sel_df.iloc[0]
+            _sel_top = (str(_top["Model"]), float(_top["Best distance (mm)"]),
+                        f"full-pass range {_top['Full-pass range']}, {_top['Feature px @ best']} px on the feature at best distance")
+
+    elif selector_mode.startswith("Target"):
+        _tw_col, _th_col = st.columns(2, gap="large")
+        with _tw_col:
+            target_fov_w = st.number_input("Target FOV width (mm)", min_value=1.0, value=float(round(current_eval["fov_x"])), step=1.0, key="selector_target_w")
+        with _th_col:
+            target_fov_h = st.number_input("Target FOV height (mm)", min_value=1.0, value=float(round(current_eval["fov_y"])), step=1.0, key="selector_target_h")
+        _only_attainable = st.checkbox("Only cameras that can reach this FOV within their distance range", value=True, key="selector_target_attainable")
+        _rows = []
+        for _name, _c in cameras.items():
+            if not _selector_sensor_ok(_c):
+                continue
+            _d_raw = dist_from_fov(target_fov_w, _c)
+            _attainable = _c["min_dist"] <= _d_raw <= _c["max_dist"]
+            _ev = evaluate_application(_c, clamp(_d_raw, _c["min_dist"], _c["max_dist"]), part_w, part_h, feature_mm, req_px, margin_pct)
+            _err = (abs(_ev["fov_x"] - target_fov_w) / target_fov_w + abs(_ev["fov_y"] - target_fov_h) / target_fov_h) * 50
+            _rows.append({
+                "Model": _name,
+                "Type": _c["type"],
+                "Required distance (mm)": int(round(_d_raw)),
+                "Attainable": "Yes" if _attainable else "No",
+                "FOV at distance (mm)": fmt_pair_mm(_ev["fov_x"], _ev["fov_y"]),
+                "FOV match error (%)": round(_err, 1),
+                "Feature px": round(_ev["px_on_feature"], 2),
+                "Verdict (part/feature)": _ev["verdict"].upper(),
+                "_err": _err,
+                "_attainable": bool(_attainable),
+            })
+        _sel_df = pd.DataFrame(_rows)
+        if _only_attainable and not _sel_df.empty:
+            _sel_df = _sel_df[_sel_df["_attainable"]]
+        if _sel_df.empty:
+            st.warning("No camera can reach this target FOV within its mounting-distance range. Try a smaller or larger FOV.")
+        else:
+            _sel_df = _sel_df.sort_values(["_err", "Feature px"], ascending=[True, False]).reset_index(drop=True)
+            st.dataframe(
+                _sel_df.drop(columns=[c for c in _sel_df.columns if c.startswith("_")]),
+                width="stretch", hide_index=True, height=420,
+            )
+            _top = _sel_df.iloc[0]
+            _sel_top = (str(_top["Model"]), float(_top["Required distance (mm)"]),
+                        f"reaches the target FOV at {_top['Required distance (mm)']} mm (match error {_top['FOV match error (%)']}%)")
+
+    else:  # Fixed mounting distance
+        fixed_dist = st.number_input(
+            "Mounting distance (mm)", min_value=10.0, max_value=5000.0,
+            value=float(preferred_distance), step=10.0, key="selector_fixed_distance",
+        )
+        _rows = []
+        for _name, _c in cameras.items():
+            if not _selector_sensor_ok(_c):
+                continue
+            _in_range = _c["min_dist"] <= fixed_dist <= _c["max_dist"]
+            _ev = evaluate_application(_c, clamp(fixed_dist, _c["min_dist"], _c["max_dist"]), part_w, part_h, feature_mm, req_px, margin_pct)
+            _verdict = _ev["verdict"].upper() if _in_range else "OUT OF RANGE"
+            _rank = {"OK": 0, "MARGINAL": 1, "FAIL": 2}.get(_verdict, 3)
+            _rows.append({
+                "Model": _name,
+                "Type": _c["type"],
+                "Distance range": f"{_c['min_dist']} to {_c['max_dist']} mm",
+                "In range": "Yes" if _in_range else "No",
+                "FOV at distance (mm)": fmt_pair_mm(_ev["fov_x"], _ev["fov_y"]),
+                "Feature px": round(_ev["px_on_feature"], 2),
+                "Fit margin (%)": round(_ev["fit_margin_pct"], 1),
+                "Verdict": _verdict,
+                "_rank": _rank,
+                "_in_range": bool(_in_range),
+            })
+        _sel_df = pd.DataFrame(_rows)
+        if _sel_df.empty:
+            st.warning("No cameras match the sensor filter.")
+        else:
+            _sel_df = _sel_df.sort_values(["_rank", "Feature px"], ascending=[True, False]).reset_index(drop=True)
+            st.dataframe(
+                _sel_df.drop(columns=[c for c in _sel_df.columns if c.startswith("_")]),
+                width="stretch", hide_index=True, height=420,
+            )
+            _top = _sel_df.iloc[0]
+            if bool(_top["_in_range"]):
+                _sel_top = (str(_top["Model"]), float(fixed_dist),
+                            f"verdict {_top['Verdict']} at {int(fixed_dist)} mm ({_top['Feature px']} px on the feature)")
+
+    if _sel_top is not None:
+        st.write(f"**Top pick: {_sel_top[0]}** — {_sel_top[2]}.")
+        st.button(
+            f"Use {_sel_top[0]} at {int(_sel_top[1])} mm",
+            on_click=_apply_camera_and_distance,
+            args=(_sel_top[0], _sel_top[1]),
+            key="apply_selector_top",
+        )
+    st.markdown('</div>', unsafe_allow_html=True)
+
+
+# ============================================================
+# TAB 5B - SETUP GUIDE (step by step)
+# ============================================================
+with guide_tab:
+    _step_titles = [
+        "Part & feature",
+        "Fit check (does the part fit the FOV?)",
+        "Detection check (pixels on the feature)",
+        "Camera & mounting distance",
+        "Verify & export",
+    ]
+    _step = int(st.session_state.setup_step)
+    _diag_guide = camera_diagnosis(cam, part_w, part_h, feature_mm, req_px, margin_pct, preferred_distance)
+
+    st.markdown('<div class="panel">', unsafe_allow_html=True)
+    st.markdown(f'<div class="panel-title">Setup guide — step {_step} of 5: {_step_titles[_step - 1]}</div>', unsafe_allow_html=True)
+    st.progress(_step / 5)
+
+    if _step == 1:
+        st.write("These values come from the sidebar — adjust them there, then continue.")
+        st.dataframe(pd.DataFrame([
+            ["Part size", fmt_pair_mm(part_w, part_h)],
+            ["Smallest feature", fmt_mm(feature_mm, 2)],
+            ["Required pixels on feature", f"{req_px} px"],
+            ["Fit margin", fmt_pct(margin_pct)],
+        ], columns=["Input", "Value"]), width="stretch", hide_index=True, height=175)
+        st.caption("Tip: measure the smallest detail that must be detected reliably — not the nominal size.")
+    elif _step == 2:
+        st.write(f"- Required FOV (part + margin): **{fmt_pair_mm(current_eval['required_fov_x'], current_eval['required_fov_y'])}**")
+        st.write(f"- Available FOV at {fmt_mm(preferred_distance, 0)}: **{fmt_pair_mm(current_eval['fov_x'], current_eval['fov_y'])}**")
+        st.write(f"- Fit margin now: **{fmt_pct(current_eval['fit_margin_pct'])}** — {'fits' if current_eval['fit_ok'] else 'does NOT fit'}")
+        if _diag_guide["first_fit"] is not None:
+            st.write(f"- Closest distance where the part fits with this camera: **{_diag_guide['first_fit']['distance']} mm**")
+        else:
+            st.write("- This camera can never fit the part (even at maximum distance) — step 4 recommends alternatives.")
+    elif _step == 3:
+        st.write(
+            f"The feature is **{current_eval['px_on_feature']:.2f} px** at {fmt_mm(preferred_distance, 0)} "
+            f"(required {req_px} px) — {'detection OK' if current_eval['detect_ok'] else 'NOT enough'}."
+        )
+        st.dataframe(pd.DataFrame({
+            "Threshold": ["1 px", "3 px", "5 px", "8 px", "10 px"],
+            "Minimum feature at this distance": [
+                fmt_mm(current_eval["min_feature_1px"], 3), fmt_mm(current_eval["min_feature_3px"], 3),
+                fmt_mm(current_eval["min_feature_5px"], 3), fmt_mm(current_eval["mmpp_h"] * 8, 3),
+                fmt_mm(current_eval["mmpp_h"] * 10, 3),
+            ],
+        }), width="stretch", hide_index=True, height=215)
+        st.caption("Rule of thumb: 3 px minimum, 5 px safer, 8–10 px for OCR / fine detail. Moving closer or a narrower-FOV camera increases px.")
+    elif _step == 4:
+        if range_info["valid"]:
+            st.write(
+                f"For **{camera_name}** the full-pass range is **{range_info['min']} to {range_info['max']} mm** "
+                f"(best {range_info['best']} mm)."
+            )
+            if not (range_info["min"] <= preferred_distance <= range_info["max"]):
+                st.button(
+                    f"Use best distance {range_info['best']} mm for {camera_name}",
+                    on_click=_apply_camera_and_distance,
+                    args=(camera_name, float(range_info["best"])),
+                    key="apply_guide_best_distance",
+                )
+        else:
+            st.write(f"**{camera_name}** has no full-pass distance range for this part/feature.")
+            for _issue in _diag_guide["issues"]:
+                st.write(f"- ✕ {_issue}")
+        if not recommendation_df.empty:
+            _guide_rec = recommendation_df[recommendation_df["Recommendation"] == "Recommended"]
+            _guide_candidates = _guide_rec if not _guide_rec.empty else recommendation_df
+            _guide_diff = _guide_candidates[_guide_candidates["Model"] != camera_name]
+            if not _guide_diff.empty:
+                _g_model = str(_guide_diff.iloc[0]["Model"])
+                _g_rng = find_valid_distance_range(cameras[_g_model], part_w, part_h, feature_mm, req_px, margin_pct)
+                _g_dist = _g_rng["best"] if _g_rng["valid"] else int(best_effort_eval(cameras[_g_model], part_w, part_h, feature_mm, req_px, margin_pct)[1]["distance"])
+                st.write(f"- Recommended alternative: **{_g_model}** ({cameras[_g_model]['type']}) at {_g_dist} mm.")
+                st.button(
+                    f"Use {_g_model} at {_g_dist} mm",
+                    on_click=_apply_camera_and_distance,
+                    args=(_g_model, float(_g_dist)),
+                    key="apply_guide_alt_camera",
+                )
+    else:
+        _checks = [
+            ["Part fits FOV at current distance", "PASS" if current_eval["fit_ok"] else "FAIL"],
+            ["Feature pixels >= required", "PASS" if current_eval["detect_ok"] else "FAIL"],
+            ["Full-pass distance range exists", "PASS" if range_info["valid"] else "FAIL"],
+            ["Current distance inside full-pass range", "PASS" if (range_info["valid"] and range_info["min"] <= preferred_distance <= range_info["max"]) else "FAIL"],
+        ]
+        st.dataframe(pd.DataFrame(_checks, columns=["Check", "Status"]), width="stretch", hide_index=True, height=175)
+        if all(s == "PASS" for _, s in _checks):
+            st.success("All checks pass — generate the PDF report in the Reports & Export tab.")
+        else:
+            st.write("Not all checks pass yet — go back to step 4 and apply the recommended camera/distance, then re-check here.")
+
+    _nav_prev, _nav_next, _nav_spacer = st.columns([1, 1, 4])
+    with _nav_prev:
+        if st.button("← Back", key="guide_back", disabled=_step <= 1):
+            st.session_state.setup_step = _step - 1
+            st.rerun()
+    with _nav_next:
+        if st.button("Next →", key="guide_next", disabled=_step >= 5):
+            st.session_state.setup_step = _step + 1
+            st.rerun()
+    st.markdown('</div>', unsafe_allow_html=True)
+
+
+
 # TAB 5 - FULL TECHNICAL SPECS
 # ============================================================
 with specs_tab:
@@ -1691,4 +2297,4 @@ with reports_tab:
 # ============================================================
 # FOOTER
 # ============================================================
-st.markdown("<div class='footer'>Keyence IV4 Smart Camera Engineering Tool · Light engineering layout · Made for fast fit / detectability decisions</div>", unsafe_allow_html=True)
+st.markdown(f"<div class='footer'>© {datetime.now().year} Dejan Rožič · Keyence IV4 Smart Camera Engineering Tool · Made for fast fit / detectability decisions</div>", unsafe_allow_html=True)

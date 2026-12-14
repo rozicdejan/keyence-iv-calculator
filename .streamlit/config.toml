@@ -14,10 +14,11 @@ gatherUsageStats = false
 
 # Svetla tema neodvisno od OS: custom CSS v main.py sili svetlo ozadje,
 # temna Streamlit tema bi naredila sidebar oznake neberljive (FE-2 FAIL).
-# Barvna shema: industrijska — mornarica/ograja + Keyence-rdeč poudarek.
+# Barvna shema: industrijska — mornarica/siva za izbiro in poudarke.
+# Rdeča je rezervirana samo za napake/zavrnitve (verdict "Not suitable").
 [theme]
 base = "light"
-primaryColor = "#9e1b1b"
+primaryColor = "#52667a"
 backgroundColor = "#e8edf1"
 secondaryBackgroundColor = "#ffffff"
 textColor = "#14212e"
